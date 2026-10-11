@@ -61,8 +61,9 @@ rhci> [1, 2, undefined]
 
 ## What it's for
 
-**Trying something quickly.** What does `words` do with tabs, does this
-fold terminate, what's the type of that composition. GHCi answers all of
+**Trying something quickly.** Does `round 2.5` give 2 or 3, what does
+`(-7) \`div\` 2` give, does this fold terminate, what's the type of
+`(.) . (.)`. GHCi answers all of
 that, but it comes with GHC, which is gigabytes to install and a
 noticeable wait before the prompt, and it isn't there on the machine you
 just `ssh`ed into. rhci is one file you copy, with a prompt in
