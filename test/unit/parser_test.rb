@@ -132,6 +132,10 @@ RT.suite 'parser' do
   RT.test 'pattern-only syntax in expressions is a parse error' do
     RT.eq :parse, rp_error('x@y')
     RT.eq :parse, rp_error('f ~x')
+    # A surrogate in the literal the message renders: CRuby refuses to
+    # append one to a UTF-8 String, so this raised RangeError instead of
+    # reporting the parse error, and mruby emitted invalid UTF-8.
+    RT.eq :parse, rp_error(%q{case x of "\55296" y -> 1})
   end
 
   RT.test 'modules' do

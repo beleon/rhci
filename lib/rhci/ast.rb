@@ -114,7 +114,7 @@ module Rhci
       s = ''.dup
       cps.each do |c|
         if c == 10 then s << '\\n'
-        elsif c < 32 || c == 127 then s << "\\#{c}"
+        elsif c < 32 || c == 127 || (c >= 0xD800 && c <= 0xDFFF) then s << "\\#{c}"
         else s << c
         end
       end
