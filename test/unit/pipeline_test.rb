@@ -81,6 +81,24 @@ RT.suite 'pipeline' do
     RT.eq [:exception, 'Prelude.head: empty list'], problems[0]
   end
 
+  # GHC 9.6 prints a failing lazy pattern's literals as the source spells
+  # them. A char or string literal used to crash the desugarer, and so did
+  # any lazy pattern with two refutable parts whose variables were not all
+  # used: the error's `let` was placed in each part's alternative.
+  RT.test 'a failing lazy pattern shows its literals as written' do
+    [["let g ~(c, '\\x41') = c", "g (1, 'y')", "(c, '\\x41')"],
+     ["let g ~(c, 'λ') = c", "g (1, 'y')", "(c, 'λ')"],
+     ['let g ~(c, "a\\"b\\SO\\&H") = c', 'g (1, "y")', '(c, "a\\"b\\SO\\&H")'],
+     ['let g ~(c, 0x10) = c', 'g (1, 2)', '(c, 0x10)'], ['let g ~(c, 1.50) = c', 'g (1, 2)', '(c, 1.50)'],
+     ['let g ~(c, - 3) = c', 'g (1, 2)', '(c, -3)'],
+     ['let g ~(Just c, Just d) = c', 'g (Nothing, Nothing)', '(Just c, Just d)'],
+     ['let g ~(c, "ab") = c', 'g (1, "y")', '(c, "ab")'], ['g ~[a, b] = a', 'g [1]', '[a, b]']].each do |defn, call, shown|
+      _, problems = pl_run(defn, call)
+      RT.eq :exception, problems[0][0]
+      RT.ok problems[0][1].end_with?("Non-exhaustive patterns in #{shown}"), problems[0][1]
+    end
+  end
+
   RT.test 'guards fall through to the next equation' do
     out, = pl_run("cls c | c == 'x' = \"never\"".sub("c == 'x'", 'False'), 'cls c = "fallback"', "putStrLn (cls 'q')")
     RT.eq "fallback\n", out

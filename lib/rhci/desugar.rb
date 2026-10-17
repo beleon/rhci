@@ -306,10 +306,14 @@ module Rhci
     end
 
     # Matches var against pat and returns the value bound to name; the
-    # substitutions made inside do not leak out.
+    # substitutions made inside do not leak out. The failure goes through a
+    # continuation, as every match's does: a pattern with several
+    # refutable parts places it in each of their alternatives, and the
+    # error's own `let` must not bind the same name twice.
     def selector(v, pat, name, fail)
       saved = @subst.dup
-      core = mp([[v, pat]], -> { var(core_name(name)) }, fail)
+      bind, call = fail_continuation(fail)
+      core = C::Let.new([bind], mp([[v, pat]], -> { var(core_name(name)) }, call))
       @subst = saved
       core
     end
@@ -508,13 +512,11 @@ module Rhci
       n.respond_to?(:str) ? n.str : n.to_s
     end
 
+    # A literal as the source spells it, which is what GHC prints: '\x41',
+    # 0x10, 1.50 and a string's gap stay as written; a negative one is
+    # `-` and the literal, whatever space the source had between them.
     def lit_text(p)
-      v = p.lit.value
-      text = case p.lit.kind
-             when :char then "'#{codes_text(v)}'"
-             when :string then "\"#{codes_text(v)}\""
-             else v.to_s
-             end
+      text = p.lit.tok.text
       p.negative ? "-#{text}" : text
     end
 
