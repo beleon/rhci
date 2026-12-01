@@ -124,18 +124,18 @@ all self-contained (the Prelude is embedded); copy one anywhere on your
 
 | File | Runs on |
 |---|---|
-| `rhci-1.0.0` | Linux, macOS, FreeBSD, OpenBSD, NetBSD; x86-64 and ARM64. One [Cosmopolitan](https://github.com/jart/cosmopolitan) executable, no libc needed. Verified on Linux x86-64 so far; reports from the other systems are welcome |
-| `rhci-1.0.0.exe` | Windows, x86-64 and ARM64: the same file, named so that Windows runs it |
-| `rhci-1.0.0-linux-x86_64-musl` | Any x86-64 Linux, however old: a static binary |
-| `rhci-1.0.0.rb` | Anything with a Ruby from 2.7 to 3.4 (`chmod +x` it, or `ruby rhci-1.0.0.rb`) |
-| `rhci_1.0.0_amd64.deb`, `rhci-1.0.0-1.x86_64.rpm` | Debian, Ubuntu, Fedora, RHEL and their relatives, x86-64: the static binary as a package |
+| `rhci-1.1.0` | Linux, macOS, FreeBSD, OpenBSD, NetBSD; x86-64 and ARM64. One [Cosmopolitan](https://github.com/jart/cosmopolitan) executable, no libc needed. Verified on Linux x86-64 so far; reports from the other systems are welcome |
+| `rhci-1.1.0.exe` | Windows, x86-64 and ARM64: the same file, named so that Windows runs it |
+| `rhci-1.1.0-linux-x86_64-musl` | Any x86-64 Linux, however old: a static binary |
+| `rhci-1.1.0.rb` | Anything with a Ruby from 2.7 to 3.4 (`chmod +x` it, or `ruby rhci-1.1.0.rb`) |
+| `rhci_1.1.0_amd64.deb`, `rhci-1.1.0-1.x86_64.rpm` | Debian, Ubuntu, Fedora, RHEL and their relatives, x86-64: the static binary as a package |
 
-The packages put rhci in `/usr/bin` and let the package manager remove it
-again; the binary inside is the static one, so they install on any release:
+The packages (from 1.1.0 on) put rhci in `/usr/bin` and let the package
+manager remove it again; the binary inside is the static one, so they install on any release:
 
 ```bash
-sudo apt install ./rhci_1.0.0_amd64.deb       # remove: sudo apt remove rhci
-sudo dnf install ./rhci-1.0.0-1.x86_64.rpm    # remove: sudo dnf remove rhci
+sudo apt install ./rhci_1.1.0_amd64.deb       # remove: sudo apt remove rhci
+sudo dnf install ./rhci-1.1.0-1.x86_64.rpm    # remove: sudo dnf remove rhci
 ```
 
 The only file rhci writes is its history, `~/.rhci_history`.

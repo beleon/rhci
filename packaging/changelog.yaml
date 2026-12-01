@@ -2,6 +2,15 @@
 # Newest entry first; `rake packages` refuses to build when its semver
 # differs from Rhci::VERSION. Notes must be single-line: nfpm renders every
 # continuation line of a multi-line scalar as a bogus sub-bullet.
+- semver: 1.1.0
+  date: '2026-12-01T00:00:00Z'
+  packager: Leon Becker <13580066+beleon@users.noreply.github.com>
+  changes:
+  - note: 'First release with .deb and .rpm packages: the static binary as /usr/bin/rhci, removable with the package manager.'
+  - note: 'rhci -p PROGRAM runs a whole program given as its text, imports included, with its main reading standard input itself.'
+  - note: 'Control.Arrow (in the default scope, like Data.List) and Control.Category, ported from base-4.18; System.IO.fixIO.'
+  - note: 'Two lazy-pattern crashes fixed (a char or string literal in the pattern, and several refutable parts), and a surrogate code point in a parse error no longer aborts the session.'
+
 - semver: 1.0.0
   date: '2026-10-11T00:00:00Z'
   packager: Leon Becker <13580066+beleon@users.noreply.github.com>
