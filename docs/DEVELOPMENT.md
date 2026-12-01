@@ -250,7 +250,7 @@ that, rhci is tested differentially against real GHC; the details and what
 each fuzzer found are in [test/fuzz/README.md](../test/fuzz/README.md) and
 [oracle/README.md](../oracle/README.md).
 
-- **Oracle:** rhci answers 1737 of 1746 GHCi probes, all agreeing; 9 exceed
+- **Oracle:** rhci answers 1811 of 1820 GHCi probes, all agreeing; 9 exceed
   the oracle's step budget (million-element computations). The 79 file IO
   probes (`oracle/probes_files.txt`) run on CRuby, in a scratch directory.
   Runtime errors must match GHCi's message (locations aside) and the

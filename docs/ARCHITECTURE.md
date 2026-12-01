@@ -654,8 +654,8 @@ The rules themselves, and the measured mruby facts behind them, are in
   runtimes. Values and the output printed before an exception must match
   exactly; runtime exceptions must match GHCi's message (locations
   aside); `:t` is compared up to renaming with constraints as a set;
-  other errors by kind. Each input gets a step budget: rhci answers 1737
-  of 1746 probes, all agreeing, and 9 (million-element computations)
+  other errors by kind. Each input gets a step budget: rhci answers 1811
+  of 1820 probes, all agreeing, and 9 (million-element computations)
   exceed the budget. Probes where rhci differs by decision (names in scope
   without an import) are listed in `oracle/known_gaps.txt`. Separate
   goldens cover `:load` (`probes_load.txt`) and file IO
