@@ -5,15 +5,17 @@ module Rhci
   # is unsupported, anything else is not found, as in GHC.
   def self.module_not_found(mod, line, col, source, kind = :scope)
     source ||= '<interactive>'
+    raise UnsupportedError.new("module ‘#{mod}’ is not supported", line, col, source) if ghc_module?(mod)
+
+    raise Error.new(kind, "Could not find module ‘#{mod}’", line, col, source)
+  end
+
+  def self.ghc_module?(mod)
     unless @ghc_modules
       @ghc_modules = {}
       GHC_MODULES.each { |m| @ghc_modules[m] = true }
     end
-    if @ghc_modules.key?(mod)
-      raise UnsupportedError.new("module ‘#{mod}’ is not supported", line, col, source)
-    end
-
-    raise Error.new(kind, "Could not find module ‘#{mod}’", line, col, source)
+    @ghc_modules.key?(mod)
   end
 
   # A resolved identifier. Every binder gets its own Name (unique `uid`),
@@ -364,6 +366,17 @@ module Rhci
       !@library.nil? && @library.key?(mod)
     end
 
+    # A default module rhci implements as a library module (Control.Arrow)
+    # joins the default scope, except for a spelling an earlier default
+    # module has (BASE_VALUES names the owner: Text.Read keeps its (+++)).
+    def adopt_default(mod)
+      table = module_table(mod)
+      table[:values].each { |s, n| @values[s] = n if n.is_a?(Name) && BASE_VALUES[s] == mod }
+      table[:types].each { |s, n| @types[s] = n if n.is_a?(Name) && BASE_TYPES[s] == mod }
+      @base_values = @values.dup
+      @base_types = @types.dup
+    end
+
     def register_library(mod, values, types)
       (@library ||= {})[mod] = { values: values, types: types }
       @module_tables = nil
@@ -644,7 +657,14 @@ module Rhci
     # Q.x: the entity the modules named Q export as x.
     def resolve_qualified(tok, kind, qual, str)
       tables = qualified_tables(qual)
-      err(:scope, tok, "No module named ‘#{qual}’ is imported.") if tables.empty?
+      if tables.empty?
+        # The prompt can name any installed module in full (GHCi loads it).
+        if @qualified.nil? && Rhci.ghc_module?(qual)
+          raise UnsupportedError.new("module ‘#{qual}’ is not supported", tok&.line, tok&.col, @source)
+        end
+
+        err(:scope, tok, "No module named ‘#{qual}’ is imported.")
+      end
       found = []
       missing = nil
       tables.each do |_, t|

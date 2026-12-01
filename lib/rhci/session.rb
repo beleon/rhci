@@ -600,11 +600,39 @@ module Rhci
       selection = import_selection(table, imp, path)
       add_qualified(qualified, imp.as || mod, mod, imp.items ? selection : table)
       alias_fixities(imp.as || mod, mod).each { |k, v| fixities[k] = v }
-      return scope.import(mod, imp.qualified, selection, hidden_by(imp, table, selection)) if DEFAULT_MODULES.include?(mod)
+      import_fixities(mod, selection).each { |k, v| fixities[k] = v } unless imp.qualified
+      if DEFAULT_MODULES.include?(mod)
+        own, other = split_default(selection)
+        scope.import(mod, imp.qualified, own, hidden_by(imp, table, selection))
+        selection = other
+      end
       return if imp.qualified
 
       selection[:values].each { |str, n| add_import(imported[:values], str, n) }
       selection[:types].each { |str, n| imported[:types][str] = n }
+    end
+
+    # A default module's names split into those the default scope has
+    # (the DefaultScope handles them) and those whose spelling it gives to
+    # another module (Control.Arrow's (+++), Text.Read's in the default
+    # scope), which are imported like a non-default module's names.
+    def split_default(selection)
+      own = { values: {}, types: {} }
+      other = { values: {}, types: {} }
+      selection.each do |kind, names|
+        names.each do |str, n|
+          base = @names.base_entity(str, kind == :types)
+          (n.is_a?(MissingName) || base.nil? || base.equal?(n) ? own : other)[kind][str] = n
+        end
+      end
+      [own, other]
+    end
+
+    # The fixities of the operators an unqualified import brings in.
+    def import_fixities(mod, selection)
+      out = {}
+      (FixityResolver::MODULE_FIXITIES[mod] || {}).each { |op, f| out[op] = f if selection[:values].key?(op) }
+      out
     end
 
     # Several imports of one module under one alias add up.
@@ -684,10 +712,15 @@ module Rhci
       under = ((@names.aliases[alias_name] ||= {})[mod] ||= { values: {}, types: {} })
       selection.each { |kind, names| under[kind] = under[kind].merge(names) }
       alias_fixities(alias_name, mod).each { |k, v| @fixities[k] = v }
-      @names.default_scope.import(mod, imp.qualified, selection, hidden_by(imp, table, selection)) if DEFAULT_MODULES.include?(mod)
-      unless imp.qualified || DEFAULT_MODULES.include?(mod) || @names.local_module(mod)
-        selection[:values].each { |str, n| add_prompt_import(@names.imports, str, n) }
-        selection[:types].each { |str, n| add_prompt_import(@names.import_types, str, n) }
+      import_fixities(mod, selection).each { |k, v| @fixities[k] = v } unless imp.qualified
+      rest = selection
+      if DEFAULT_MODULES.include?(mod)
+        own, rest = split_default(selection)
+        @names.default_scope.import(mod, imp.qualified, own, hidden_by(imp, table, selection))
+      end
+      unless imp.qualified || @names.local_module(mod)
+        rest[:values].each { |str, n| add_prompt_import(@names.imports, str, n) }
+        rest[:types].each { |str, n| add_prompt_import(@names.import_types, str, n) }
       end
       Result.new(:ok)
     end
@@ -853,11 +886,15 @@ module Rhci
       defs, = Desugar.new(@names, '<Prelude>').top(rtop)
       commit(rtop, tc, defs, nil, prelude: true)
       LIBRARY_MODULES.each { |mod| compile_library_module(mod) }
+      DEFAULT_MODULES.each { |mod| @names.adopt_default(mod) if LIBRARY_IMPLEMENTATIONS.key?(mod) }
       capture_baseline
     rescue StandardError => e
       @prelude_loaded = false
       raise "rhci: the Prelude failed to load: #{e.message}"
     end
+
+    # Library modules whose base original is compiled without PolyKinds.
+    NO_POLY_KINDS = %w[Rhci.Arrow].freeze
 
     # A library module (prelude/Data/...): compiled like a loaded file, its
     # every top-level name registered for the public modules it implements.
@@ -871,11 +908,16 @@ module Rhci
       raw.imports.each { |imp| base_import(imp, scope, imported, qualified, fixities, label) }
       m = Frontend.resolve_module(raw, fixities, label)
       layer = FixityResolver.new(fixities, label).group_layer(m.decls)
+      declared = layer.reject { |_, f| f.equal?(FixityResolver::DEFAULT) }
+      if (table = FixityResolver::MODULE_FIXITIES[mod]) && declared != table
+        raise "#{label}: its fixities #{declared.inspect} differ from FixityResolver::MODULE_FIXITIES"
+      end
       renamer = Renamer.new(@names, label, fixity: fixity_lookup(fixities.merge(layer), prompt: false), imported: imported,
                                            module_mode: true,
                                            scope: scope, qualified: qualified, internal: true)
       rtop = renamer.module_decls(m)
       tc = TypeChecker.new(@names, @tenv, label, mode: :file)
+      tc.poly_kinds = false if NO_POLY_KINDS.include?(mod)
       tc.top(rtop)
       defs, = Desugar.new(@names, label).top(rtop)
       install(defs)

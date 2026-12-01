@@ -16,8 +16,11 @@ module Rhci
       attr_accessor :ref
     end
 
-    def initialize(source = '<interactive>')
+    # poly: false is NoPolyKinds (Haskell 2010, as base's Control.Arrow is
+    # compiled): a declaration's open kind variables default to *.
+    def initialize(source = '<interactive>', poly: true)
       @source = source
+      @poly = poly
       @group = {}
       @group_classes = {}
     end
@@ -193,7 +196,18 @@ module Rhci
     end
 
     def generalize(k)
-      zonk(k, {})
+      return zonk(k, {}) if @poly
+
+      default_star(k)
+    end
+
+    def default_star(k)
+      k = prune(k)
+      case k
+      when Meta then :star
+      when Array then k[0] == :arr ? [:arr, default_star(k[1]), default_star(k[2])] : k
+      else k
+      end
     end
 
     def instantiate(k, metas = {})

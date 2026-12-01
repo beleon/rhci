@@ -38,6 +38,8 @@ module Rhci
     INTERACTIVE = %w[Show Eq Ord Foldable Traversable].freeze
 
     attr_reader :pending, :new_instances
+    # false: NoPolyKinds for the declarations (see Kinds#initialize).
+    attr_accessor :poly_kinds
 
     # mode: :prompt (GHCi statements) or :file (loaded modules).
     def initialize(env, tenv, source = '<interactive>', mode: :prompt)
@@ -60,7 +62,7 @@ module Rhci
       @new_types = rtop.types
       rtop.tyinfos.each { |ti| define_type(ti) }
       rtop.classes.each { |ci| define_class(ci) }
-      Kinds.new(@source).declarations(rtop.tyinfos, rtop.classes)
+      Kinds.new(@source, poly: @poly_kinds != false).declarations(rtop.tyinfos, rtop.classes)
       rtop.instances.each { |inst| register_instance(inst) }
       infer_groups(rtop.groups)
       rtop.classes.each { |ci| check_defaults(ci) }

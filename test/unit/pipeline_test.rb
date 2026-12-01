@@ -41,6 +41,9 @@ RT.suite 'pipeline' do
     RT.eq :scope_error, pl_type('nosuchthing')[0]
     RT.eq 'Num a => a', pl_type('1')
     RT.eq :unsupported, pl_type('hTell')[0]
+    # A module GHC has but rhci does not, named in full, is unsupported.
+    RT.eq :unsupported, pl_type('Data.Bifunctor.first')[0]
+    RT.eq :scope_error, pl_type('No.Such.thing')[0]
     RT.eq 'Read a => [Char] -> a', pl_type('read')
   end
 

@@ -3502,6 +3502,18 @@ atomicModifyIORef' ref f = do
 atomicWriteIORef :: IORef a -> a -> IO ()
 atomicWriteIORef = writeIORef
 
+-- System.IO's: base reads an MVar through unsafeDupableInterleaveIO, so
+-- the answer is read when first forced, and forcing it before k has
+-- returned is a FixIOException. Here the reference is read lazily (the
+-- world token is a dummy) and starts out holding that exception.
+fixIO :: (a -> IO a) -> IO a
+fixIO k = do
+  ref <- newIORef (rhci_raise "cyclic evaluation in fixIO")
+  let ans = case rhci_readRef () ref of RhciBox v -> v
+  result <- k ans
+  writeIORef ref result
+  return result
+
 -- ---- Numeric (from base: Numeric, GHC.Float) ----------------------------------------
 
 showSigned :: Real a => (a -> ShowS) -> Int -> a -> ShowS

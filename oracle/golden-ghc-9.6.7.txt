@@ -3788,3 +3788,214 @@ ghci> S.size (S.cartesianProduct (S.fromList [1 .. 20]) (S.fromList [1 .. 7]))
 ghci> S.toList (S.cartesianProduct (S.fromList [3, 1, 2]) (S.fromList [False, True]))
 [(1,False),(1,True),(2,False),(2,True),(3,False),(3,True)]
 
+## 56. Control.Arrow and Control.Category
+
+ghci> import Control.Arrow
+ghci> :t first
+first :: Arrow a => a b c -> a (b, d) (c, d)
+ghci> :t (&&&)
+(&&&) :: Arrow a => a b c -> a b c' -> a b (c, c')
+ghci> :t (+++)
+(+++)
+  :: ArrowChoice a =>
+     a b c -> a b' c' -> a (Either b b') (Either c c')
+ghci> :t (>>>)
+(>>>)
+  :: forall {k} (cat :: k -> k -> *) (a :: k) (b :: k) (c :: k).
+     Control.Category.Category cat =>
+     cat a b -> cat b c -> cat a c
+ghci> :t runKleisli
+runKleisli :: Kleisli m a b -> a -> m b
+ghci> :t returnA
+returnA :: Arrow a => a b b
+ghci> :t leftApp
+leftApp :: ArrowApply a => a b c -> a (Either b d) (Either c d)
+ghci> :t loop
+loop :: ArrowLoop a => a (b, d) (c, d) -> a b c
+ghci> :k Arrow
+Arrow :: (* -> * -> *) -> Constraint
+ghci> :k Kleisli
+Kleisli :: (* -> *) -> * -> * -> *
+ghci> :k ArrowMonad
+ArrowMonad :: (* -> * -> *) -> * -> *
+ghci> :k Kleisli Maybe
+Kleisli Maybe :: * -> * -> *
+ghci> (first (+1) >>> second show) (1, 2)
+(2,"2")
+ghci> ((+1) &&& (*2)) 5
+(6,10)
+ghci> ((+1) *** (*2)) (1, 2)
+(2,4)
+ghci> map (head &&& length) ["aa", "b", "ccc"]
+[('a',2),('b',1),('c',3)]
+ghci> (show +++ length) (Right "abc" :: Either Int String)
+Right 3
+ghci> (show +++ length) (Left 3 :: Either Int String)
+Left "3"
+ghci> (show ||| reverse) (Left 3 :: Either Int String)
+"3"
+ghci> ((+1) +++ (*2) >>> (id ||| id)) (Right 3 :: Either Int Int)
+6
+ghci> left (+1) (Left 1 :: Either Int Char)
+Left 2
+ghci> right (+1) (Left 'x' :: Either Char Int)
+Left 'x'
+ghci> app ((*2), 21)
+42
+ghci> returnA 5
+5
+ghci> ((+1) ^>> (*2)) 3
+8
+ghci> ((+1) >>^ (*2)) 3
+8
+ghci> ((*2) <<^ (+1)) 3
+8
+ghci> ((*2) ^<< (+1)) 3
+8
+ghci> ((+1) <<< (*2)) 3
+7
+ghci> loop (\(b, d) -> (take 5 d, b : d)) 1
+[1,1,1,1,1]
+ghci> first (const 1) undefined
+(1,*** Exception: Prelude.undefined
+CallStack (from HasCallStack):
+  undefined, called at <interactive>:63:17 in interactive:Ghci20
+ghci> fst (second undefined (1, 2))
+1
+ghci> first undefined `seq` ()
+
+<interactive>:67:1: error: [GHC-39999]
+    • Ambiguous type variable ‘a0’ arising from a use of ‘first’
+      prevents the constraint ‘(Arrow a0)’ from being solved.
+      Probable fix: use a type annotation to specify what ‘a0’ should be.
+      Potentially matching instances:
+        instance Monad m => Arrow (Kleisli m) -- Defined in ‘Control.Arrow’
+        instance Arrow (->) -- Defined in ‘Control.Arrow’
+    • In the first argument of ‘seq’, namely ‘first undefined’
+      In the expression: first undefined `seq` ()
+      In an equation for ‘it’: it = first undefined `seq` ()
+ghci> (undefined *** undefined) `seq` ()
+
+<interactive>:69:12: error: [GHC-39999]
+    • Ambiguous type variable ‘a0’ arising from a use of ‘***’
+      prevents the constraint ‘(Arrow a0)’ from being solved.
+      Probable fix: use a type annotation to specify what ‘a0’ should be.
+      Potentially matching instances:
+        instance Monad m => Arrow (Kleisli m) -- Defined in ‘Control.Arrow’
+        instance Arrow (->) -- Defined in ‘Control.Arrow’
+    • In the first argument of ‘seq’, namely
+        ‘(undefined *** undefined)’
+      In the expression: (undefined *** undefined) `seq` ()
+      In an equation for ‘it’: it = (undefined *** undefined) `seq` ()
+ghci> ((const 1 *** const 2) undefined)
+(1,2)
+ghci> leftApp (+1) (Left 1 :: Either Int Int)
+Left 2
+ghci> leftApp (+1) (Right 'x' :: Either Int Char)
+Right 'x'
+ghci> runKleisli (Kleisli (\x -> [x, x + 1]) >>> arr (*10)) 1
+[10,20]
+ghci> runKleisli (Kleisli (\x -> Just (x + 1)) >>> Kleisli (\y -> if y > 2 then Nothing else Just y)) 1
+Just 2
+ghci> runKleisli (Kleisli (\x -> Just (x + 1)) >>> Kleisli (\y -> if y > 2 then Nothing else Just y)) 2
+Nothing
+ghci> runKleisli (first (Kleisli (\x -> [x, -x]))) (1, 'a')
+[(1,'a'),(-1,'a')]
+ghci> runKleisli (second (Kleisli (\x -> [x, -x]))) ('a', 1)
+[('a',1),('a',-1)]
+ghci> runKleisli (Kleisli (\x -> [x, x * 10]) &&& Kleisli (\x -> [x + 1])) 1
+[(1,2),(10,2)]
+ghci> runKleisli (zeroArrow <+> arr (+1)) 1 :: [Int]
+[2]
+ghci> runKleisli (Kleisli (\x -> [x]) <+> Kleisli (\x -> [x, x])) 'a'
+"aaa"
+ghci> runKleisli (left (Kleisli (\x -> [x, x + 1]))) (Left 1 :: Either Int Char)
+[Left 1,Left 2]
+ghci> runKleisli (Kleisli (\x -> [x]) ||| Kleisli (\c -> [fromEnum c])) (Right 'a')
+[97]
+ghci> runKleisli app (Kleisli (\x -> Just (x * 2)), 4)
+Just 8
+ghci> runKleisli (loop (Kleisli (\(b, d) -> Just (b, b)))) 7
+Just 7
+ghci> take 3 <$> runKleisli (loop (Kleisli (\(b, d) -> [(take 3 d, b : d)]))) 'x'
+["xxx"]
+ghci> runKleisli (loop (Kleisli (\(b, d) -> [(b, b), (b + 1, b)]))) 7
+[7,8]
+ghci> runKleisli (fmap (+1) (Kleisli (\x -> [x, x * 2]))) 3
+[4,7]
+ghci> runKleisli ((,) <$> Kleisli (\x -> [x]) <*> Kleisli (\x -> [x + 1, x + 2])) 1
+[(1,2),(1,3)]
+ghci> runKleisli (Kleisli (\x -> [x, x + 1]) >>= \a -> Kleisli (\x -> [a * x])) 2
+[4,6]
+ghci> runKleisli (Kleisli (\x -> Right x) >>> Kleisli (\_ -> Left "no") >>> arr (+1)) (1 :: Int) :: Either String Int
+Left "no"
+ghci> runKleisli (Kleisli print >>> Kleisli (\() -> putStrLn "done")) 5
+5
+done
+ghci> let ArrowMonad m = (do { x <- ArrowMonad (const 3); return (x * 2) }) :: ArrowMonad (->) Int in m ()
+6
+ghci> let ArrowMonad m = fmap (+1) (ArrowMonad (Kleisli (\() -> [1, 2]))) in runKleisli m ()
+[2,3]
+ghci> let f = Kleisli (\x -> [x, x + 1]) in runKleisli (f >>> f >>> f) 0
+[0,1,1,2,1,2,2,3]
+ghci> :t \f -> f *** f
+\f -> f *** f :: Arrow a => a b' c' -> a (b', b') (c', c')
+ghci> :t arr fst
+arr fst :: Arrow a => a (c, b) c
+ghci> first (+1) "ab"
+
+<interactive>:125:1: error: [GHC-83865]
+    • Couldn't match type: (b, d)
+                     with: [Char]
+      Expected: String -> (b, d)
+        Actual: (b, d) -> (b, d)
+    • In the result of a function call
+      In the expression: first (+ 1) "ab"
+      In an equation for ‘it’: it = first (+ 1) "ab"
+    • Relevant bindings include
+        it :: (b, d) (bound at <interactive>:125:1)
+ghci> import Text.Read
+ghci> :t (+++)
+
+<interactive>:1:1: error:
+    Ambiguous occurrence ‘+++’
+    It could refer to
+       either ‘Text.Read.+++’,
+              imported from ‘Text.Read’
+              (and originally defined in ‘Text.ParserCombinators.ReadPrec’)
+           or ‘Control.Arrow.+++’, imported from ‘Control.Arrow’
+ghci> import qualified Control.Category as C
+ghci> :t C.id
+C.id
+  :: forall {k} (cat :: k -> k -> *) (a :: k).
+     C.Category cat =>
+     cat a a
+ghci> (C.id C.. (+1)) 2
+3
+ghci> (C.. (+1)) (*2) 3
+8
+ghci> :t (C.>>>)
+(C.>>>)
+  :: forall {k} (cat :: k -> k -> *) (a :: k) (b :: k) (c :: k).
+     C.Category cat =>
+     cat a b -> cat b c -> cat a c
+ghci> :k C.Category
+C.Category :: (k -> k -> *) -> Constraint
+ghci> import Control.Category
+ghci> id 3
+
+<interactive>:145:1: error:
+    Ambiguous occurrence ‘id’
+    It could refer to
+       either ‘Control.Category.id’, imported from ‘Control.Category’
+           or ‘Prelude.id’,
+              imported from ‘Prelude’ (and originally defined in ‘GHC.Base’)
+ghci> (.) (+1) (*2) 3
+
+<interactive>:147:1: error:
+    Ambiguous occurrence ‘.’
+    It could refer to
+       either ‘Control.Category..’, imported from ‘Control.Category’
+           or ‘Prelude..’,
+              imported from ‘Prelude’ (and originally defined in ‘GHC.Base’)
+

@@ -1710,3 +1710,79 @@ S.cartesianProduct (S.fromList [1, 2, 3]) (S.fromList "ab")
 S.cartesianProduct (S.fromList [1, 2]) (S.fromList "a")
 S.size (S.cartesianProduct (S.fromList [1 .. 20]) (S.fromList [1 .. 7]))
 S.toList (S.cartesianProduct (S.fromList [3, 1, 2]) (S.fromList [False, True]))
+
+## 56. Control.Arrow and Control.Category
+import Control.Arrow
+:t first
+:t (&&&)
+:t (+++)
+:t (>>>)
+:t runKleisli
+:t returnA
+:t leftApp
+:t loop
+:k Arrow
+:k Kleisli
+:k ArrowMonad
+:k Kleisli Maybe
+(first (+1) >>> second show) (1, 2)
+((+1) &&& (*2)) 5
+((+1) *** (*2)) (1, 2)
+map (head &&& length) ["aa", "b", "ccc"]
+(show +++ length) (Right "abc" :: Either Int String)
+(show +++ length) (Left 3 :: Either Int String)
+(show ||| reverse) (Left 3 :: Either Int String)
+((+1) +++ (*2) >>> (id ||| id)) (Right 3 :: Either Int Int)
+left (+1) (Left 1 :: Either Int Char)
+right (+1) (Left 'x' :: Either Char Int)
+app ((*2), 21)
+returnA 5
+((+1) ^>> (*2)) 3
+((+1) >>^ (*2)) 3
+((*2) <<^ (+1)) 3
+((*2) ^<< (+1)) 3
+((+1) <<< (*2)) 3
+loop (\(b, d) -> (take 5 d, b : d)) 1
+first (const 1) undefined
+fst (second undefined (1, 2))
+first undefined `seq` ()
+(undefined *** undefined) `seq` ()
+((const 1 *** const 2) undefined)
+leftApp (+1) (Left 1 :: Either Int Int)
+leftApp (+1) (Right 'x' :: Either Int Char)
+runKleisli (Kleisli (\x -> [x, x + 1]) >>> arr (*10)) 1
+runKleisli (Kleisli (\x -> Just (x + 1)) >>> Kleisli (\y -> if y > 2 then Nothing else Just y)) 1
+runKleisli (Kleisli (\x -> Just (x + 1)) >>> Kleisli (\y -> if y > 2 then Nothing else Just y)) 2
+runKleisli (first (Kleisli (\x -> [x, -x]))) (1, 'a')
+runKleisli (second (Kleisli (\x -> [x, -x]))) ('a', 1)
+runKleisli (Kleisli (\x -> [x, x * 10]) &&& Kleisli (\x -> [x + 1])) 1
+runKleisli (zeroArrow <+> arr (+1)) 1 :: [Int]
+runKleisli (Kleisli (\x -> [x]) <+> Kleisli (\x -> [x, x])) 'a'
+runKleisli (left (Kleisli (\x -> [x, x + 1]))) (Left 1 :: Either Int Char)
+runKleisli (Kleisli (\x -> [x]) ||| Kleisli (\c -> [fromEnum c])) (Right 'a')
+runKleisli app (Kleisli (\x -> Just (x * 2)), 4)
+runKleisli (loop (Kleisli (\(b, d) -> Just (b, b)))) 7
+take 3 <$> runKleisli (loop (Kleisli (\(b, d) -> [(take 3 d, b : d)]))) 'x'
+runKleisli (loop (Kleisli (\(b, d) -> [(b, b), (b + 1, b)]))) 7
+runKleisli (fmap (+1) (Kleisli (\x -> [x, x * 2]))) 3
+runKleisli ((,) <$> Kleisli (\x -> [x]) <*> Kleisli (\x -> [x + 1, x + 2])) 1
+runKleisli (Kleisli (\x -> [x, x + 1]) >>= \a -> Kleisli (\x -> [a * x])) 2
+runKleisli (Kleisli (\x -> Right x) >>> Kleisli (\_ -> Left "no") >>> arr (+1)) (1 :: Int) :: Either String Int
+runKleisli (Kleisli print >>> Kleisli (\() -> putStrLn "done")) 5
+let ArrowMonad m = (do { x <- ArrowMonad (const 3); return (x * 2) }) :: ArrowMonad (->) Int in m ()
+let ArrowMonad m = fmap (+1) (ArrowMonad (Kleisli (\() -> [1, 2]))) in runKleisli m ()
+let f = Kleisli (\x -> [x, x + 1]) in runKleisli (f >>> f >>> f) 0
+:t \f -> f *** f
+:t arr fst
+first (+1) "ab"
+import Text.Read
+:t (+++)
+import qualified Control.Category as C
+:t C.id
+(C.id C.. (+1)) 2
+(C.. (+1)) (*2) 3
+:t (C.>>>)
+:k C.Category
+import Control.Category
+id 3
+(.) (+1) (*2) 3

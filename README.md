@@ -44,8 +44,8 @@ rhci> [1, 2, undefined]
 - **Fails rather than guesses:** anything rhci can't do exactly as GHCi
   would is refused with an explicit `unsupported:` error
 - **A real Prelude:** ported from GHC's base, plus Data.List, Data.Char,
-  Data.Maybe, Control.Monad, Data.Map, Data.Set, Data.IORef, Data.Bits,
-  Data.Ratio, Numeric, Text.Printf, Text.Read and file IO
+  Data.Maybe, Control.Monad, Control.Arrow, Data.Map, Data.Set, Data.IORef,
+  Data.Bits, Data.Ratio, Numeric, Text.Printf, Text.Read and file IO
 - **The GHCi workflow:** `:type`, `:kind`, `:info`, `:load`/`:reload` of
   multi-module programs, `:{ ... :}` blocks, `it`, imports at the prompt, a
   line editor with history and Tab completion, Ctrl-C to interrupt
@@ -225,7 +225,8 @@ than bang patterns and polymorphic kinds (GADTs, type families, rank-n
 types, multi-parameter classes, existential types, ...), 32-bit `Float`,
 tuple sections, non-ASCII identifiers, `default` declarations, foreign
 imports, and packages other than the base and containers modules listed
-above.
+above. Naming a base module rhci does not have (`Data.Bifunctor.first`)
+says so.
 
 ## Testing against GHC
 

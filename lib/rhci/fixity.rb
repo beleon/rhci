@@ -28,18 +28,36 @@ module Rhci
       [:left, 4, %w[<$> <$ $> <*> *> <* <$!> <**>]], # lint:ok (the Haskell operator <$!>)
       [:left, 3, %w[<|>]], [:right, 3, %w[&&]], [:right, 2, %w[||]],
       [:left, 1, %w[>> >>= & <&>]], [:right, 1, %w[=<< >=> <=<]],
-      [:right, 0, %w[$ $! seq]], [:left, 0, %w[on]] # lint:ok (the Haskell operator $!)
+      [:right, 0, %w[$ $! seq]], [:left, 0, %w[on]], # lint:ok (the Haskell operator $!)
+      [:right, 5, %w[+++ <++ <+>]], [:right, 3, %w[*** &&&]], [:right, 2, %w[|||]],
+      [:right, 1, %w[^>> >>^ <<^ ^<< >>> <<<]]
     ].each do |assoc, prec, ops|
       ops.each { |o| BASE[o] = [assoc, prec].freeze }
     end
     BASE.freeze
 
-    # Operators of the known modules outside the default scope (reached
-    # qualified, or imported).
+    CATEGORY = { '.' => [:right, 9].freeze, '>>>' => [:right, 1].freeze, '<<<' => [:right, 1].freeze }.freeze
+    ARROW = {
+      '<+>' => [:right, 5].freeze, '***' => [:right, 3].freeze, '&&&' => [:right, 3].freeze,
+      '+++' => [:right, 2].freeze, '|||' => [:right, 2].freeze, '^>>' => [:right, 1].freeze,
+      '>>^' => [:right, 1].freeze, '<<^' => [:right, 1].freeze, '^<<' => [:right, 1].freeze
+    }.freeze
+
+    # Operators of the known modules (reached qualified, or imported: an
+    # unqualified import brings their fixities along, which matters where a
+    # spelling has another fixity in the default scope, as Control.Arrow's
+    # (+++) has).
     MODULE_FIXITIES = {
       'Data.Map' => { '!' => [:left, 9].freeze, '!?' => [:left, 9].freeze, '\\\\' => [:left, 9].freeze },
       'Data.Map.Strict' => { '!' => [:left, 9].freeze, '!?' => [:left, 9].freeze, '\\\\' => [:left, 9].freeze },
-      'Data.Set' => { '\\\\' => [:left, 9].freeze } # lint:ok (the module name)
+      'Data.Set' => { '\\\\' => [:left, 9].freeze }, # lint:ok (the module name)
+      'Text.Read' => { '+++' => [:right, 5].freeze, '<++' => [:right, 5].freeze },
+      'Control.Category' => CATEGORY,
+      'Control.Arrow' => CATEGORY.reject { |op, _| op == '.' }.merge(ARROW).freeze,
+      # rhci's library modules, for each other's imports; compile_library_module
+      # checks these against their own fixity declarations.
+      'Rhci.Category' => CATEGORY,
+      'Rhci.Arrow' => ARROW
     }.freeze
 
     # Their fixities under the full module name: Data.Map.! and so on.
