@@ -1,0 +1,9 @@
+# rpm/deb changelog, consumed by nfpm (top-level `changelog:` in nfpm.yaml).
+# Newest entry first; `rake packages` refuses to build when its semver
+# differs from Rhci::VERSION. Notes must be single-line: nfpm renders every
+# continuation line of a multi-line scalar as a bogus sub-bullet.
+- semver: 1.0.0
+  date: '2026-10-11T00:00:00Z'
+  packager: Leon Becker <13580066+beleon@users.noreply.github.com>
+  changes:
+  - note: 'First release: a small GHCi in Ruby, a Haskell REPL with GHCi''s semantics. Prompt in 3 ms, a one-liner in 25 ms.'

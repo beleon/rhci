@@ -30,7 +30,8 @@ machine's glibc, so the binary needs a glibc at least as new where it
 runs. Releases use two other builds of the same sources. `rake release`
 puts the assets into `dist/` as `rhci-VERSION` (and the same file again
 as `rhci-VERSION.exe`, since Windows runs it only under that extension),
-`rhci-VERSION-linux-x86_64-musl`, `rhci-VERSION.rb` and a `SHA256SUMS`:
+`rhci-VERSION-linux-x86_64-musl`, `rhci-VERSION.rb`, the two Linux
+packages and a `SHA256SUMS`:
 
 - **`rake cosmo`** (`tools/cosmo_build_config.rb`): Cosmopolitan Libc,
   with the pinned `cosmocc` toolchain fetched once into `build/cosmocc`.
@@ -45,6 +46,14 @@ as `rhci-VERSION.exe`, since Windows runs it only under that extension),
 - **`rake musl`**: a static x86-64 Linux ELF (7 MB) built in an Alpine
   container, for distros of any age; within a few percent of glibc's
   speed.
+- **`rake packages`** (`packaging/`): `rhci_VERSION_amd64.deb` and
+  `rhci-VERSION-1.x86_64.rpm`, the musl binary as `/usr/bin/rhci` plus the
+  README, licence and notices under `/usr/share/doc/rhci`, built with
+  [nfpm](https://nfpm.goreleaser.com). Static, so no dependencies: they are
+  for installing and removing rhci with the package manager, not for
+  portability. `packaging/changelog.yaml` needs an entry for the version
+  first (the build checks). `rake test_packages` installs both in clean
+  containers from Ubuntu 18.04 to Fedora 45, uses rhci there and removes it.
 
 Both binaries contain a libc; `THIRD_PARTY_NOTICES` carries its licence.
 Measured on 2026-10-11: prompt 3-4 ms on all three, `sum [1..1000000]`

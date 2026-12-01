@@ -1,0 +1,35 @@
+# nfpm config for the .deb and .rpm (https://nfpm.goreleaser.com).
+# Not run directly: `rake packages` stages the files in build/packages/stage
+# and runs nfpm there (src paths are relative to the stage).
+#
+# The packages hold the static musl binary from `rake musl`, so they declare
+# no dependencies and install on any x86-64 Debian, Ubuntu, Fedora or RHEL
+# family system, however old. Their point is convenience, not portability:
+# rhci lands in /usr/bin, and the package manager removes it again.
+name: rhci
+arch: amd64
+platform: linux
+version: ${VERSION}
+section: haskell
+maintainer: Leon Becker <13580066+beleon@users.noreply.github.com>
+description: |
+  Small GHCi in Ruby: a Haskell REPL with GHCi's semantics
+  rhci is an interactive Haskell environment that answers like GHCi:
+  type inference, type classes, laziness and GHCi's output, in one small
+  static binary. The prompt appears in about 3 ms. It also runs one-liners
+  (rhci -c EXPR), filters standard input (-i) and scripts (rhci -r FILE.hs).
+# One URL only: deb Homepage and rpm URL are single-valued. The repository
+# also lives, identically, at https://codefloe.com/beleon/rhci.
+homepage: https://github.com/beleon/rhci
+license: MIT
+changelog: changelog.yaml
+
+# Owned by root, whoever ran the build (nfpm has no global default).
+contents:
+  - src: usr/bin/rhci
+    dst: /usr/bin/rhci
+    file_info: {mode: 0755, owner: root, group: root}
+  - src: usr/share/doc/rhci
+    dst: /usr/share/doc/rhci
+    type: tree
+    file_info: {owner: root, group: root}

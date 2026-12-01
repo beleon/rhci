@@ -119,8 +119,44 @@ task musl: [MRUBY_DIR, :bundle] do
   sh 'podman', 'run', '--rm', '--memory', '8g', '-v', "#{ROOT}:/src:Z", ALPINE_IMAGE, 'sh', '-c', script
 end
 
+PACKAGES_DIR = File.join(ROOT, 'build', 'packages')
+
+desc 'Release build: .deb and .rpm of the static Linux binary into build/packages (needs podman, nfpm)'
+task packages: :musl do
+  require_relative 'lib/rhci/version'
+  v = Rhci::VERSION
+  newest = File.read(File.join(ROOT, 'packaging', 'changelog.yaml'))[/^- semver: (\S+)/, 1]
+  unless newest == v
+    abort "packaging/changelog.yaml's newest entry is #{newest}, but the version is #{v}: add this release's entry first"
+  end
+  abort 'nfpm is not installed (https://nfpm.goreleaser.com)' unless system('command -v nfpm >/dev/null')
+  rm_rf PACKAGES_DIR
+  stage = File.join(PACKAGES_DIR, 'stage')
+  doc = File.join(stage, 'usr', 'share', 'doc', 'rhci')
+  mkdir_p [File.join(stage, 'usr', 'bin'), doc]
+  install RHCI_MUSL, File.join(stage, 'usr', 'bin', 'rhci'), mode: 0o755
+  { 'README.md' => 'README.md', 'LICENSE' => 'LICENSE', 'THIRD_PARTY_NOTICES' => 'THIRD_PARTY_NOTICES',
+    'packaging/copyright' => 'copyright' }.each { |src, dst| install File.join(ROOT, src), File.join(doc, dst), mode: 0o644 }
+  # The tree is packaged with the modes it has on disk: 0755 directories,
+  # whatever the umask, like the system's own.
+  Dir.glob(File.join(stage, '**', '*')).select { |f| File.directory?(f) }.each { |d| chmod 0o755, d }
+  cp File.join(ROOT, 'packaging', 'changelog.yaml'), stage
+  cp File.join(ROOT, 'packaging', 'nfpm.yaml'), stage
+  %w[deb rpm].each do |format|
+    sh({ 'VERSION' => v }, 'nfpm', 'package', '-f', 'nfpm.yaml', '-p', format, '-t', PACKAGES_DIR, chdir: stage, out: File::NULL)
+  end
+  sh File.join(ROOT, 'packaging', 'fix-deb-changelog.sh'), File.join(PACKAGES_DIR, "rhci_#{v}_amd64.deb")
+  rm_rf stage
+  puts "build/packages/: #{Dir.children(PACKAGES_DIR).sort.join(', ')}"
+end
+
+desc 'Install the packages in clean containers and run rhci there (needs podman)'
+task :test_packages do
+  sh File.join(ROOT, 'packaging', 'test-packages.sh'), PACKAGES_DIR
+end
+
 desc 'The release assets, versioned, into dist/ with SHA256SUMS'
-task release: %i[cosmo musl compact] do
+task release: %i[cosmo musl compact packages] do
   require 'digest'
   require_relative 'lib/rhci/version'
   v = Rhci::VERSION
@@ -130,7 +166,9 @@ task release: %i[cosmo musl compact] do
   # The portable executable twice: Windows runs it only with an .exe (or
   # .com) extension; elsewhere the name is free.
   files = { "rhci-#{v}" => RHCI_COSMO, "rhci-#{v}.exe" => RHCI_COSMO,
-            "rhci-#{v}-linux-x86_64-musl" => RHCI_MUSL, "rhci-#{v}.rb" => File.join(ROOT, 'build', 'rhci.rb') }
+            "rhci-#{v}-linux-x86_64-musl" => RHCI_MUSL, "rhci-#{v}.rb" => File.join(ROOT, 'build', 'rhci.rb'),
+            "rhci_#{v}_amd64.deb" => File.join(PACKAGES_DIR, "rhci_#{v}_amd64.deb"),
+            "rhci-#{v}-1.x86_64.rpm" => File.join(PACKAGES_DIR, "rhci-#{v}-1.x86_64.rpm") }
   files.each { |name, src| cp src, File.join(dist, name) }
   sums = files.keys.sort.map { |name| "#{Digest::SHA256.file(File.join(dist, name)).hexdigest}  #{name}\n" }
   File.write(File.join(dist, 'SHA256SUMS'), sums.join)
