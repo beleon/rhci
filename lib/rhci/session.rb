@@ -393,11 +393,13 @@ module Rhci
     # GHCi does: prompt bindings are discarded; the scope is the (last)
     # module's full scope; on failure, that of the last module that did
     # load (GHCi keeps them), or only the Prelude. quiet: no "Ok, ...
-    # loaded." line (the one-shot modes, like runghc).
-    def load(paths, quiet: false)
+    # loaded." line (the one-shot modes, like runghc). source: the text of
+    # the one module, paths[0] its name in messages (rhci -p PROGRAM); its
+    # imports are found from the session's directory, as a file's are.
+    def load(paths, quiet: false, source: nil)
       load_prelude
       reset_to_baseline
-      @last_load = paths
+      @last_load = source ? nil : paths
       if paths.empty?
         write_text("Ok, no modules loaded.\n") unless quiet
         return Result.new(:ok)
@@ -405,7 +407,9 @@ module Rhci
       @modules = {}
       @loading = []
       top = nil
-      paths.each { |p| top = load_module_file(resolve_load_target(p), nil) }
+      paths.each do |p|
+        top = source ? load_module_file(p, nil, source: source) : load_module_file(resolve_load_target(p), nil)
+      end
       expose_module_scope(top)
       n = @modules.length
       write_text("Ok, #{n == 1 ? 'one module' : "#{n} modules"} loaded.\n") unless quiet
@@ -536,8 +540,8 @@ module Rhci
       @cwd && !path.start_with?('/') ? "#{@cwd}/#{path}" : path
     end
 
-    def load_module_file(path, expected)
-      src = Shim.read_file(in_cwd(path))
+    def load_module_file(path, expected, source: nil)
+      src = source || Shim.read_file(in_cwd(path))
       src = Session.without_shebang(src) if src
       raw = Frontend.parse_module_raw(src, path)
       name = raw.name

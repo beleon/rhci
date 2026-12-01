@@ -22,6 +22,15 @@ RT.suite 'CLI' do
     RT.eq [:io, true, ['a']], [o.mode, o.interact, o.args]
   end
 
+  RT.test '-p takes the program text and every remaining argument' do
+    o = Rhci::CLI.parse(['-p', "main = getArgs >>= print\n", '-x', 'b'])
+    RT.eq [:run, :io, 'main', ['-x', 'b']], [o.action, o.mode, o.expr, o.args]
+    RT.eq ["main = getArgs >>= print\n", ['<program>']], [o.source, o.files]
+    RT.raises(Rhci::CLI::UsageError) { Rhci::CLI.parse(['-p']) }
+    RT.raises(Rhci::CLI::UsageError) { Rhci::CLI.parse(['-i', '-p', 'main = pure ()']) }
+    RT.raises(Rhci::CLI::UsageError) { Rhci::CLI.parse(['A.hs', '-p', 'main = pure ()']) }
+  end
+
   RT.test 'usage errors' do
     RT.raises(Rhci::CLI::UsageError) { Rhci::CLI.parse(['-c']) }
     RT.raises(Rhci::CLI::UsageError) { Rhci::CLI.parse(['-q']) }

@@ -17,27 +17,33 @@ module Rhci
              rhci [FILE.hs...] [-i] -c EXPR [ARG...]   apply pure EXPR to ARGs (Haskell expressions)
              rhci [FILE.hs...] [-i] -x EXPR [ARG...]   run IO action EXPR; ARGs via getArgs
              rhci -r FILE.hs [ARG...]          run FILE's main with ARGs, like runghc
+             rhci -p PROGRAM [ARG...]          the same with the program's text as PROGRAM
              rhci -h | --help | --version
 
         -i   apply the result to standard input as a lazy String (like interact)
 
-      A script starts with `#!/usr/bin/env -S rhci -r`. Strings print raw;
-      other values print with show. Exit status: 0 ok, 1 Haskell exception,
-      2 usage error, 3 parse/scope/type error, 4 unsupported.
+      A script starts with `#!/usr/bin/env -S rhci -r`. With -r and -p, main
+      reads standard input itself (getContents, getLine, interact). Strings
+      print raw; other values print with show. Exit status: 0 ok, 1 Haskell
+      exception, 2 usage error, 3 parse/scope/type error, 4 unsupported.
     TEXT
 
     class UsageError < StandardError; end
 
-    class Options
-      attr_reader :action, :mode, :expr, :args, :files, :interact
+    # Where messages place an error in a -p program (`<program>:3:7: ...`).
+    PROGRAM_LABEL = '<program>'
 
-      def initialize(action, mode, expr, args, files, interact)
+    class Options
+      attr_reader :action, :mode, :expr, :args, :files, :interact, :source
+
+      def initialize(action, mode, expr, args, files, interact, source = nil)
         @action = action     # :repl, :run, :help, :version
         @mode = mode         # :pure, :io (for :run)
         @expr = expr
         @args = args
         @files = files
         @interact = interact
+        @source = source     # -p: the program's text (files is its label)
       end
     end
 
@@ -68,6 +74,13 @@ module Rhci
           raise UsageError, '-r takes one file (its imports are found from it)' unless files.empty?
 
           return Options.new(:run, :io, 'main', argv[(i + 2)..-1], [file], false)
+        when '-p'
+          program = argv[i + 1]
+          raise UsageError, '-p requires a program' if program.nil?
+          raise UsageError, '-i requires -c or -x' if interact
+          raise UsageError, '-p takes no files (its imports are found from the current directory)' unless files.empty?
+
+          return Options.new(:run, :io, 'main', argv[(i + 2)..-1], [PROGRAM_LABEL], false, program)
         else
           raise UsageError, "unknown option #{arg}" if arg.length > 1 && arg[0] == '-'
 
@@ -105,7 +118,7 @@ module Rhci
     def self.run(opts, stdin, stdout, stderr)
       session = Session.new(stdout: stdout, stdin: stdin, stderr: stderr)
       unless opts.files.empty?
-        loaded = session.load(opts.files, quiet: true)
+        loaded = session.load(opts.files, quiet: true, source: opts.source)
         unless loaded.ok?
           report(loaded, stderr)
           return exit_code(loaded)

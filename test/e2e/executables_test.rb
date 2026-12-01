@@ -57,6 +57,27 @@ EXECUTABLES.each do |label, cmd|
       end
     end
 
+    # -p PROGRAM: -r with the program's text as an argument; main reads
+    # stdin itself, and imports are found from the current directory.
+    RT.test '-p runs a program given as its text' do
+      upper = "import Data.Char\nmain :: IO ()\nmain = interact (map toUpper)\n"
+      RT.eq ["ABC\nDEF\n", '', 0], run_exe(cmd, ['-p', upper], "abc\ndef\n")
+      args = "import System.Environment\nmain = getArgs >>= print"
+      RT.eq ["[\"a\",\"b c\",\"-x\"]\n", '', 0], run_exe(cmd, ['-p', args, 'a', 'b c', '-x'])
+      out, err, code = run_exe(cmd, ['-p', "main :: IO ()\nmain = putStrLn (1 + True)\n"])
+      RT.eq ['', 3], [out, code], 'a type error exits 3'
+      RT.ok err.start_with?('<program>:2:'), err
+      _, err, code = run_exe(cmd, ['-p', 'main = print (head ([] :: [Int]))'])
+      RT.eq 1, code, 'an exception exits 1'
+      RT.ok err.include?('Prelude.head: empty list'), err
+      RT.eq 2, run_exe(cmd, ['-i', '-p', 'main = pure ()'])[2], '-i needs -c or -x'
+      Dir.mktmpdir('rhci-program') do |dir|
+        File.write(File.join(dir, 'Lib.hs'), "module Lib where\nsq :: Int -> Int\nsq x = x * x\n")
+        out, err, status = Open3.capture3(*cmd, '-p', "import Lib\nmain = print (sq 7)", chdir: dir)
+        RT.eq ["49\n", '', 0], [out, err, status.exitstatus], 'imports from the current directory'
+      end
+    end
+
     RT.test '--version' do
       RT.eq ["rhci #{Rhci::VERSION}\n", '', 0], run_exe(cmd, ['--version'])
     end

@@ -121,8 +121,9 @@ make what is covered behave like GHCi.
   ARG…` runs an IO EXPR with ARGs as Strings via getArgs; `-i` applies the
   result to stdin (interact). FILEs before `-c`/`-x` are loaded first, and
   `-r FILE ARG…` runs FILE's `main` like runghc (a `#!/usr/bin/env -S rhci
-  -r` first line makes a script; GHC reads a `#!` line as a comment). String
-  results print raw via putStr, other types via print.
+  -r` first line makes a script; GHC reads a `#!` line as a comment);
+  `-p PROGRAM ARG…` does the same with the program's text as PROGRAM.
+  String results print raw via putStr, other types via print.
 - **Fail, don't approximate.** Anything that can't match GHCi semantics
   exactly is rejected with an explicit "unsupported" error. Runtime
   performance is best effort.

@@ -50,9 +50,9 @@ rhci> [1, 2, undefined]
   multi-module programs, `:{ ... :}` blocks, `it`, imports at the prompt, a
   line editor with history and Tab completion, Ctrl-C to interrupt
 - **Scripts and one-liners:** `rhci -c EXPR` evaluates and exits, `-i`
-  applies the result to standard input like `interact`, and `-r FILE`
-  runs a file's `main` like `runghc`, so a `#!` line makes a Haskell file
-  executable
+  applies the result to standard input like `interact`, `-r FILE` runs a
+  file's `main` like `runghc`, so a `#!` line makes a Haskell file
+  executable, and `-p PROGRAM` runs a whole program given as an argument
 - **Small and self-contained:** one portable executable with no
   dependencies at all (15 MB, built for Linux, macOS, Windows and the
   BSDs), a 7 MB static Linux binary, or a single Ruby file for any CRuby
@@ -73,7 +73,11 @@ can't promise that, it says so.
 
 **Haskell scripting.** `rhci -r script.hs`, or a `#!/usr/bin/env -S rhci -r`
 line at the top of the file, runs `main` with the arguments on `getArgs`,
-and `-i` turns a pure function into a filter over standard input. This is
+and `-i` turns a pure function into a filter over standard input.
+`rhci -p PROGRAM` does the same as `-r` with the program's text as the
+argument, so a whole program, imports and all, runs without a file:
+handy in a shell pipeline, or for an agent that writes Haskell and runs
+it in one command. This is
 for the kind of script you'd otherwise write in a shell or Ruby, not for
 long-running or compute-heavy programs: rhci is an interpreter in Ruby,
 and on tight loops it's about 100 times slower than compiled GHC.
@@ -159,6 +163,7 @@ rhci [FILE.hs...]                 interactive session, FILEs loaded
 rhci [FILE.hs...] [-i] -c EXPR [ARG...]   apply pure EXPR to ARGs (Haskell expressions)
 rhci [FILE.hs...] [-i] -x EXPR [ARG...]   run IO action EXPR; ARGs via getArgs
 rhci -r FILE.hs [ARG...]          run FILE's main with ARGs, like runghc
+rhci -p PROGRAM [ARG...]          the same with the program's text as PROGRAM
 rhci -h | --help | --version
 ```
 
@@ -179,6 +184,11 @@ main :: IO ()
 main = getArgs >>= putStrLn . unwords . ("hello" :)
 $ ./hello.hs world
 hello world
+$ printf '3 4\n10 20\n' | rhci -p '
+main :: IO ()
+main = interact $ unlines . map (show . sum . map read . words) . lines'
+7
+30
 ```
 
 Strings print raw, other values print with `show`. The exit status is 0
