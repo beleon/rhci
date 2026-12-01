@@ -27,6 +27,17 @@ task compact: :bundle
 
 desc 'Build build/mruby/bin/mruby and build/rhci/bin/rhci'
 task mruby: [MRUBY_DIR, :bundle] do
+  # mruby's dependency files hold absolute paths. In a checkout that has
+  # moved they name the old place, and mruby then relinks the old objects
+  # without recompiling (from October to December 2026 the binary kept
+  # 11 October's Ruby code that way): start such a build afresh.
+  %w[mruby rhci].each do |name|
+    dep = File.join(ROOT, 'build', name, 'mrbgems', 'rhci-native', 'gem_init.d')
+    next unless File.exist?(dep) && !File.read(dep).start_with?(File.join(ROOT, 'build', name, ''))
+
+    warn "build/#{name} was built in another place; rebuilding it"
+    rm_rf File.join(ROOT, 'build', name)
+  end
   log = File.join(ROOT, 'build', 'mruby-build.log')
   env = { 'MRUBY_CONFIG' => File.join(ROOT, 'mruby_build_config.rb') }
   ok = system(env, 'rake', '-f', File.join(MRUBY_DIR, 'Rakefile'), '-j8', 'all', out: log, err: log)
