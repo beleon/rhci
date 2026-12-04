@@ -1781,12 +1781,19 @@ rhci_foldr1 f = go
 -- (cells walked, the cell or [] it stopped at).
 foreign import prim "spineSkip" rhci_spineSkip :: Int -> [a] -> (Int, [a])
 
--- GHC's length (a strict accumulator), skipping what is already evaluated.
+-- GHC's length (a strict accumulator). The evaluated front of the list is
+-- passed in one walk; from the first tail that needs forcing the loop
+-- goes cell by cell, as what follows is rarely evaluated (a walk per cell
+-- would cost more than it saves there).
 rhci_lenAcc :: [a] -> Int -> Int
 rhci_lenAcc xs n = case rhci_spineSkip 1000000000 xs of
   (k, rest) -> case rest of
     [] -> rhci_intAdd n k
-    (_:ys) -> let n' = rhci_intAdd (rhci_intAdd n k) 1 in n' `seq` rhci_lenAcc ys n'
+    (_:ys) -> let n' = rhci_intAdd (rhci_intAdd n k) 1 in n' `seq` rhci_lenLoop ys n'
+
+rhci_lenLoop :: [a] -> Int -> Int
+rhci_lenLoop [] n = n
+rhci_lenLoop (_:ys) n = let n' = rhci_intAdd n 1 in n' `seq` rhci_lenLoop ys n'
 
 rhci_elem :: Eq a => a -> [a] -> Bool
 rhci_elem _ [] = False
@@ -1875,15 +1882,19 @@ take n xs
 drop :: Int -> [a] -> [a]
 drop n ls
   | n <= 0 = ls
-  | otherwise = unsafeDrop n ls
+  | otherwise = skipDrop n ls
   where
-    -- base's unsafeDrop, skipping what is already evaluated: of the m
+    -- base's unsafeDrop after one walk over the evaluated front: of the m
     -- cells to drop, the walk passes k (k < m), the rest go one by one.
-    unsafeDrop :: Int -> [a] -> [a]
-    unsafeDrop !m xs = case rhci_spineSkip (m - 1) xs of
+    skipDrop :: Int -> [a] -> [a]
+    skipDrop !m xs = case rhci_spineSkip (m - 1) xs of
       (k, rest) -> case rest of
         [] -> []
         (_:ys) -> if m - k == 1 then ys else unsafeDrop (m - k - 1) ys
+    unsafeDrop :: Int -> [a] -> [a]
+    unsafeDrop !_ [] = []
+    unsafeDrop 1 (_:ys) = ys
+    unsafeDrop m (_:ys) = unsafeDrop (m - 1) ys
 
 splitAt :: Int -> [a] -> ([a], [a])
 splitAt n ls
