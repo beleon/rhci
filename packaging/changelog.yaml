@@ -2,6 +2,13 @@
 # Newest entry first; `rake packages` refuses to build when its semver
 # differs from Rhci::VERSION. Notes must be single-line: nfpm renders every
 # continuation line of a multi-line scalar as a bogus sub-bullet.
+- semver: 1.2.0
+  date: '2026-12-04T00:00:00Z'
+  packager: Leon Becker <13580066+beleon@users.noreply.github.com>
+  changes:
+  - note: 'length and drop pass the already evaluated part of a list in one step (a new spineSkip primitive, native in the binaries), without evaluating anything more than before: a program dominated by length and drop over a 20,000-character string went from 12.3 minutes to 40 s on the binary.'
+  - note: 'take, drop and splitAt use Int helpers, as in base, instead of going through the Num dictionary for every element: about 3x faster where they dominate.'
+
 - semver: 1.1.0
   date: '2026-12-01T00:00:00Z'
   packager: Leon Becker <13580066+beleon@users.noreply.github.com>
