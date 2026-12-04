@@ -25,19 +25,24 @@ end
 desc 'Build build/rhci.rb: the compact CRuby build (library + snapshot in one file)'
 task compact: :bundle
 
+# mruby's dependency files hold absolute paths. In a checkout that has
+# moved they name the old place, and mruby then relinks the old objects
+# without recompiling (from October to December 2026 the binary, and the
+# GC torture builds, kept 11 October's code that way): every mruby build
+# directory made in another place is started afresh.
+def drop_moved_builds
+  Dir[File.join(ROOT, 'build', '*', 'mrbgems', 'rhci-native', 'gem_init.d')].each do |dep|
+    dir = dep.sub(%r{/mrbgems/rhci-native/gem_init\.d\z}, '')
+    next if File.read(dep).start_with?("#{dir}/")
+
+    warn "#{dir.sub("#{ROOT}/", '')} was built in another place; rebuilding it"
+    rm_rf dir
+  end
+end
+
 desc 'Build build/mruby/bin/mruby and build/rhci/bin/rhci'
 task mruby: [MRUBY_DIR, :bundle] do
-  # mruby's dependency files hold absolute paths. In a checkout that has
-  # moved they name the old place, and mruby then relinks the old objects
-  # without recompiling (from October to December 2026 the binary kept
-  # 11 October's Ruby code that way): start such a build afresh.
-  %w[mruby rhci].each do |name|
-    dep = File.join(ROOT, 'build', name, 'mrbgems', 'rhci-native', 'gem_init.d')
-    next unless File.exist?(dep) && !File.read(dep).start_with?(File.join(ROOT, 'build', name, ''))
-
-    warn "build/#{name} was built in another place; rebuilding it"
-    rm_rf File.join(ROOT, 'build', name)
-  end
+  drop_moved_builds
   log = File.join(ROOT, 'build', 'mruby-build.log')
   env = { 'MRUBY_CONFIG' => File.join(ROOT, 'mruby_build_config.rb') }
   ok = system(env, 'rake', '-f', File.join(MRUBY_DIR, 'Rakefile'), '-j8', 'all', out: log, err: log)
@@ -74,6 +79,7 @@ end
 # evaluation loop), in build/torture-*; run after changing machine.c.
 desc 'Run the mruby tests with GC torture in the C evaluation loop (slow)'
 task torture: %i[lint bundle] do
+  drop_moved_builds
   log = File.join(ROOT, 'build', 'torture-build.log')
   env = { 'MRUBY_CONFIG' => File.join(ROOT, 'tools', 'torture_build_config.rb') }
   ok = system(env, 'rake', '-f', File.join(MRUBY_DIR, 'Rakefile'), '-j8', 'all', out: log, err: log)
@@ -96,6 +102,7 @@ end
 
 desc 'Release build: build/rhci-cosmo/bin/rhci, one portable executable (needs curl, unzip)'
 task cosmo: [MRUBY_DIR, :bundle, COSMOCC_DIR] do
+  drop_moved_builds
   log = File.join(ROOT, 'build', 'cosmo-build.log')
   env = { 'MRUBY_CONFIG' => File.join(ROOT, 'tools', 'cosmo_build_config.rb'), 'COSMO_ROOT' => COSMOCC_DIR }
   ok = system(env, 'rake', '-f', File.join(MRUBY_DIR, 'Rakefile'), '-j8', 'all', out: log, err: log)
