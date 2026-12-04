@@ -681,6 +681,59 @@ machine_run_native(mrb_state *mrb, mrb_value self)
   return r;
 }
 
+/* ---- walking an evaluated spine ------------------------------------------ */
+
+/* Machine#spine_skip_native(limit, xs): p_spineSkip's walk (vm.rb), the
+ * reference, in C: follow cons cells whose tail is already a value, at
+ * most limit of them, and return the pair (count, the cell or [] it
+ * stopped at). Nothing is evaluated; a pending string literal tail is
+ * unpacked by the Ruby method, which cannot fail. GC: the walk allocates
+ * only in unpack (whose cell is stored in its thunk at once), and every
+ * cell it holds is reachable from xs, an argument. */
+static mrb_value
+machine_spine_skip(mrb_state *mrb, mrb_value self)
+{
+  mrb_int limit;
+  mrb_value xs;
+  mrb_get_args(mrb, "io", &limit, &xs);
+  if (!ready) setup(mrb);
+  static mrb_value tuple2;
+  static int have_tuple2 = 0;
+  if (!have_tuple2) {
+    struct RClass *builtins = mrb_module_get_under(mrb, mrb_module_get_under(mrb, mrb_module_get(mrb, "Rhci"), "VM"),
+                                                   "Builtins");
+    mrb_value two = mrb_int_value(mrb, 2);
+    tuple2 = mrb_funcall_argv(mrb, mrb_obj_value(builtins), mrb_intern_lit(mrb, "tuple"), 1, &two);
+    mrb_gc_register(mrb, tuple2);
+    have_tuple2 = 1;
+  }
+  mrb_sym m_unpack = mrb_intern_lit(mrb, "unpack");
+  mrb_int count = 0;
+  mrb_value cur = xs;
+  int arena = mrb_gc_arena_save(mrb);
+  while (count < limit && mrb_array_p(cur) && RARRAY_LEN(cur) == 3 && mrb_obj_eq(mrb, AT(cur, 0), K.cons)) {
+    mrb_value t = AT(cur, 2);
+    if (is_thunk(t)) {
+      mrb_value st = AT(t, 0);
+      if (mrb_symbol_p(st) && mrb_symbol(st) == y_value) {
+        t = AT(t, 1);
+      } else if (mrb_symbol_p(st) && mrb_symbol(st) == y_pending && CLASS_OF(t) == K.string_thunk) {
+        t = mrb_funcall_argv(mrb, self, m_unpack, 1, &t);
+        mrb_gc_arena_restore(mrb, arena);
+      } else {
+        break;
+      }
+    }
+    cur = t;
+    count++;
+  }
+  mrb_value d = new_array_of(mrb, K.con_value, 3);
+  mrb_ary_set(mrb, d, 0, tuple2);
+  mrb_ary_set(mrb, d, 1, mrb_int_value(mrb, count));
+  mrb_ary_set(mrb, d, 2, cur);
+  return d;
+}
+
 void rhci_term_init(mrb_state *mrb);
 void rhci_bigint_eq_init(mrb_state *mrb);
 void rhci_bigint_ops_init(mrb_state *mrb);
@@ -722,6 +775,7 @@ mrb_rhci_native_gem_init(mrb_state *mrb)
   struct RClass *vm = mrb_define_module_under(mrb, rhci, "VM");
   struct RClass *machine = mrb_define_class_under(mrb, vm, "Machine", mrb->object_class);
   mrb_define_method(mrb, machine, "run_native", machine_run_native, MRB_ARGS_REQ(4));
+  mrb_define_method(mrb, machine, "spine_skip_native", machine_spine_skip, MRB_ARGS_REQ(2));
 }
 
 void

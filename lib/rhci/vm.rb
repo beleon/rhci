@@ -988,6 +988,7 @@ module Rhci
       PRIM_METHODS[:readChar] = :p_readChar
       PRIM_METHODS[:getArgs] = :p_getArgs
       PRIM_METHODS[:getContents] = :p_getContents
+      PRIM_METHODS[:spineSkip] = :p_spineSkip
       PRIM_METHODS[:setBuffering] = :p_setBuffering
       PRIM_METHODS[:getBuffering] = :p_getBuffering
       PRIM_METHODS[:charCategory] = :p_charCategory
@@ -1357,6 +1358,40 @@ module Rhci
 
       def p_refEq(a, b)
         Builtins.bool(a.equal?(b))
+      end
+
+      # ---- walking an evaluated spine -----------------------------------------------
+      # spineSkip limit xs: follows the cons cells of xs whose tail is already
+      # evaluated, at most limit of them, and returns (how many, the cell or []
+      # it stopped at). It evaluates nothing the program has not, so it is
+      # invisible to laziness: a tail that is pending, under evaluation or
+      # raised ends the walk, and the Haskell caller forces it as before. A
+      # pending string literal tail is unpacked, which cannot fail or loop.
+      SKIP_LIMIT = 1_000_000_000
+
+      def p_spineSkip(limit, xs)
+        # A shorter walk is always correct (the callers go on from where it
+        # stops), so the limit stays a fixnum on every runtime.
+        limit = SKIP_LIMIT if limit > SKIP_LIMIT
+        return spine_skip_native(limit, xs) if NATIVE && Machine.native
+
+        count = 0
+        cur = xs
+        while count < limit && cur[0].equal?(CONS)
+          t = cur[2]
+          if t.is_a?(Thunk)
+            if t[0] == :value
+              t = t[1]
+            elsif t[0] == :pending && t.is_a?(StringThunk)
+              t = unpack(t)
+            else
+              break
+            end
+          end
+          cur = t
+          count += 1
+        end
+        ConValue.build(Builtins.tuple(2), [count, cur])
       end
 
       # ---- files ------------------------------------------------------------------

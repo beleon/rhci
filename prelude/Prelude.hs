@@ -1776,9 +1776,17 @@ rhci_foldr1 f = go
     go (x:xs) = f x (go xs)
     go [] = errorWithoutStackTrace "Prelude.foldr1: empty list"
 
+-- rhci's own: walks the stretch of a list whose spine is already
+-- evaluated, at most n cells, without forcing anything (see p_spineSkip):
+-- (cells walked, the cell or [] it stopped at).
+foreign import prim "spineSkip" rhci_spineSkip :: Int -> [a] -> (Int, [a])
+
+-- GHC's length (a strict accumulator), skipping what is already evaluated.
 rhci_lenAcc :: [a] -> Int -> Int
-rhci_lenAcc [] n = n
-rhci_lenAcc (_:ys) n = let n' = rhci_intAdd n 1 in n' `seq` rhci_lenAcc ys n'
+rhci_lenAcc xs n = case rhci_spineSkip 1000000000 xs of
+  (k, rest) -> case rest of
+    [] -> rhci_intAdd n k
+    (_:ys) -> let n' = rhci_intAdd (rhci_intAdd n k) 1 in n' `seq` rhci_lenAcc ys n'
 
 rhci_elem :: Eq a => a -> [a] -> Bool
 rhci_elem _ [] = False
@@ -1869,10 +1877,13 @@ drop n ls
   | n <= 0 = ls
   | otherwise = unsafeDrop n ls
   where
+    -- base's unsafeDrop, skipping what is already evaluated: of the m
+    -- cells to drop, the walk passes k (k < m), the rest go one by one.
     unsafeDrop :: Int -> [a] -> [a]
-    unsafeDrop !_ [] = []
-    unsafeDrop 1 (_:ys) = ys
-    unsafeDrop m (_:ys) = unsafeDrop (m - 1) ys
+    unsafeDrop !m xs = case rhci_spineSkip (m - 1) xs of
+      (k, rest) -> case rest of
+        [] -> []
+        (_:ys) -> if m - k == 1 then ys else unsafeDrop (m - k - 1) ys
 
 splitAt :: Int -> [a] -> ([a], [a])
 splitAt n ls
