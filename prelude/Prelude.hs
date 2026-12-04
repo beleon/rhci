@@ -1859,7 +1859,8 @@ take n xs
   | n <= 0 = []
   | otherwise = unsafeTake n xs
   where
-    unsafeTake _ [] = []
+    unsafeTake :: Int -> [a] -> [a]
+    unsafeTake !_ [] = []
     unsafeTake 1 (y:_) = [y]
     unsafeTake m (y:ys) = y : unsafeTake (m - 1) ys
 
@@ -1868,7 +1869,8 @@ drop n ls
   | n <= 0 = ls
   | otherwise = unsafeDrop n ls
   where
-    unsafeDrop _ [] = []
+    unsafeDrop :: Int -> [a] -> [a]
+    unsafeDrop !_ [] = []
     unsafeDrop 1 (_:ys) = ys
     unsafeDrop m (_:ys) = unsafeDrop (m - 1) ys
 
@@ -1877,6 +1879,7 @@ splitAt n ls
   | n <= 0 = ([], ls)
   | otherwise = splitAt' n ls
   where
+    splitAt' :: Int -> [a] -> ([a], [a])
     splitAt' _ [] = ([], [])
     splitAt' 1 (x:xs) = ([x], xs)
     splitAt' m (x:xs) = (x : xs', xs'')
