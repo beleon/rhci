@@ -313,12 +313,17 @@ requires the two to give identical output, errors and step counts, and
 loop to check its GC rooting (mruby does not scan C locals; the loop
 resets the GC arena each step and re-protects its registers).
 
+Two settings keep mruby's incremental collector working at rhci's scale.
 The frame stack's segments are written on almost every step, so they get
 mruby's barrier for frequently written arrays (`mrb_write_barrier` on the
 segment): the per-element barrier of `mrb_ary_push` grayed every pushed
 frame, the collector's gray stack overflowed for good, and the mark phase
 never ended, so nothing was ever freed (a 10⁷-step loop held 790 MB, a
-longer program all of the machine's RAM). `native_machine_test` checks that a long loop's memory stays flat.
+longer program all of the machine's RAM). And the gray stack holds 65536
+entries (`MRB_GRAY_STACK_SIZE`, 1024 by default): each overflow makes the
+marker rescan the whole heap, which made collection time grow with the
+square of the live heap (a list of 4·10⁶ Ints: 42.6 s, now 7.6 s).
+`native_machine_test` checks that a long loop's memory stays flat.
 
 The same gem holds `bigint_eq.c` and `bigint_ops.c`, which replace
 mruby 4.0.0's Integer comparison and bitwise/additive operators for

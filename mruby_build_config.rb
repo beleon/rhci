@@ -25,6 +25,11 @@ def rhci_common(conf)
   # entries for `foldr (+) 0 [1..1000000]`; 0 disables the checks.
   conf.defines << 'MRB_ARY_LENGTH_MAX=0'
   conf.defines << 'MRB_STR_LENGTH_MAX=0'
+  # The collector's stack of objects still to mark holds 1024 by default.
+  # A Haskell program holds millions of small objects; each overflow makes
+  # the marker rescan the whole heap, so collection time grew with the
+  # square of the heap. 65536 entries take 512 KB in mrb_state.
+  conf.defines << 'MRB_GRAY_STACK_SIZE=65536'
 
   conf.gem core: 'mruby-bigint'      # Integer is unbounded
   conf.gem core: 'mruby-math'        # sqrt, exp, log, trig for Floating
