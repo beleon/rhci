@@ -14,7 +14,12 @@ module Rhci
   # - a case on a variable that an enclosing case already evaluated (in a
   #   default branch) is merged into that case, which turns the
   #   desugarer's clause-by-clause matching into one case per variable;
-  # - a default that the constructor alternatives make unreachable goes.
+  # - a default that the constructor alternatives make unreachable goes;
+  # - a local function generalised over class dictionaries (a `where`
+  #   helper without a signature) that is only ever called at the same
+  #   known dictionaries gets them bound once, around it, and loses those
+  #   parameters, so its class methods reduce as a global's do when it is
+  #   specialised (`specialize`).
   #
   # Across definitions, `unfoldings` (name => VM::Cell holding Core) gives
   # the simplified Core of small global functions and of constants
@@ -384,6 +389,7 @@ module Rhci
     end
 
     def simp_let(e)
+      e = local_dicts(e)
       keep = []
       e.binds.each do |name, rhs|
         if atom?(rhs) && !(rhs.is_a?(C::Var) && rhs.name == name)
@@ -420,6 +426,118 @@ module Rhci
       return body if binds.empty?
 
       strict_let(binds, body) || C::Let.new(binds, body)
+    end
+
+    # ---- local functions at known dictionaries ------------------------------------
+
+    # let f = \dict%1 .. dict%k ps -> body in .. f D1 .. Dk args ..: if every
+    # use of f in the let applies it to the same known dictionaries (inside
+    # its own body: to its own dictionary parameters, in order), it becomes
+    # let f = (let dict%1 = D1 .. in \ps -> body), and every use drops the
+    # dictionary arguments. Dictionaries are closed, pure values, so nothing
+    # is evaluated in another order.
+    def local_dicts(e)
+      binds = e.binds
+      i = -1
+      while (i += 1) < binds.length
+        name, rhs = binds[i]
+        next unless rhs.is_a?(C::Lam)
+
+        k = 0
+        k += 1 while k < rhs.params.length && rhs.params[k].start_with?('dict%')
+        next if k.zero?
+
+        dicts = known_dict_args(name, k, rhs, binds, e.body)
+        next unless dicts
+
+        @changed = true
+        rest = rhs.params[k..-1]
+        inner = rest.empty? ? rhs.body : C::Lam.new(rest, rhs.body)
+        new_rhs = C::Let.new(Array.new(k) { |j| [rhs.params[j], dicts[j]] }, drop_dict_args(inner, name, k))
+        out = []
+        binds.each_with_index { |(n, r), j| out << (j == i ? [n, new_rhs] : [n, drop_dict_args(r, name, k)]) }
+        binds = out
+        e = C::Let.new(binds, drop_dict_args(e.body, name, k))
+      end
+      e
+    end
+
+    # The dictionaries every use of name passes, or nil if the uses differ,
+    # are not all calls with k known dictionaries, or there are none.
+    def known_dict_args(name, k, rhs, binds, body)
+      found = [nil]
+      ok = true
+      binds.each do |n, r|
+        own = n == name ? rhs.params[0, k] : nil
+        ok &&= dict_uses(n == name ? r.body : r, name, k, own, found)
+      end
+      ok &&= dict_uses(body, name, k, nil, found)
+      ok && found[0] ? found[0][1] : nil
+    end
+
+    # Checks every occurrence of name in e. own: the function's own
+    # dictionary parameters (its recursive calls pass them on). found[0]:
+    # [key, dictionaries] of the first outside call.
+    def dict_uses(e, name, k, own, found)
+      case e
+      when C::Var then e.name != name
+      when C::App
+        fn = e.fn
+        args = e.args
+        while fn.is_a?(C::App)
+          args = fn.args + args
+          fn = fn.fn
+        end
+        rest_ok = args.all? { |a| dict_uses(a, name, k, own, found) }
+        return rest_ok && dict_uses(fn, name, k, own, found) unless fn.is_a?(C::Var) && fn.name == name
+        return false if args.length < k || !rest_ok
+
+        if own && (0...k).all? { |j| args[j].is_a?(C::Var) && args[j].name == own[j] }
+          true
+        else
+          ds = args[0, k].map { |a| dict_expr(a) }
+          return false unless ds.all?
+
+          key = ds.map { |d| Simplify.key(d) }.join(',')
+          found[0] ||= [key, ds]
+          found[0][0] == key
+        end
+      when C::Lam then dict_uses(e.body, name, k, own, found)
+      when C::Let
+        e.binds.all? { |_, r| dict_uses(r, name, k, own, found) } && dict_uses(e.body, name, k, own, found)
+      when C::Case
+        dict_uses(e.scrut, name, k, own, found) && e.alts.all? { |a| dict_uses(a.body, name, k, own, found) }
+      when C::Con, C::Prim then e.args.all? { |a| dict_uses(a, name, k, own, found) }
+      else true
+      end
+    end
+
+    # e with the first k arguments of every call of name removed.
+    def drop_dict_args(e, name, k)
+      case e
+      when C::App
+        fn = e.fn
+        args = e.args
+        while fn.is_a?(C::App)
+          args = fn.args + args
+          fn = fn.fn
+        end
+        args = args.map { |a| drop_dict_args(a, name, k) }
+        if fn.is_a?(C::Var) && fn.name == name
+          args = args[k..-1]
+          return args.empty? ? fn : C::App.new(fn, args)
+        end
+        C::App.new(drop_dict_args(fn, name, k), args)
+      when C::Lam then C::Lam.new(e.params, drop_dict_args(e.body, name, k))
+      when C::Let
+        C::Let.new(e.binds.map { |n, r| [n, drop_dict_args(r, name, k)] }, drop_dict_args(e.body, name, k))
+      when C::Case
+        alts = e.alts.map { |a| C::Alt.new(a.kind, a.key, a.vars, drop_dict_args(a.body, name, k)) }
+        C::Case.new(drop_dict_args(e.scrut, name, k), e.binder, alts)
+      when C::Con then C::Con.new(e.con, e.args.map { |a| drop_dict_args(a, name, k) })
+      when C::Prim then C::Prim.new(e.op, e.args.map { |a| drop_dict_args(a, name, k) })
+      else e
+      end
     end
 
     # let x = rhs in case x of b -> alts, with x used nowhere else: the case

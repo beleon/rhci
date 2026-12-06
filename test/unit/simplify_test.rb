@@ -61,11 +61,30 @@ RT.suite 'simplifier' do
     out = RT::FakeIO.new
     s = ScopeCheckingSession.new(stdout: out, prelude: :source)
     ['let fibs = 0 : 1 : zipWith (+) fibs (tail fibs) in fibs !! 50', 'show (Just "x")',
-     'length (filter even (map (*3) [1..100]))', 'f x | x > 0 = 1 | otherwise = 0', 'map f [-1, 1]'].each do |i|
+     'length (filter even (map (*3) [1..100]))', 'f x | x > 0 = 1 | otherwise = 0', 'map f [-1, 1]',
+     'Data.Set.toList (Data.Set.fromList [3, 1, 2 :: Int])', # lint:ok (the Haskell module)
+     'let { e x = x == x; o y = e y && True } in (o (1 :: Int), o (2 :: Int))'].each do |i|
       r = s.eval(i)
       RT.ok r.ok?, "#{i}: #{r.message}"
     end
     RT.eq [], ScopeCheckingSimplify.problems.uniq
-    RT.eq "12586269025\n\"Just \\\"x\\\"\"\n50\n[0,1]\n", out.written
+    RT.eq "12586269025\n\"Just \\\"x\\\"\"\n50\n[0,1]\n[1,2,3]\n(True,True)\n", out.written
+  end
+
+  # Data.Set.fromList's `where` helper has no signature, so it is
+  # generalised over Ord; called at Int only, it is specialised in place
+  # (local_dicts), and costs what the already specialised insert does.
+  RT.test 'a local function at known dictionaries is specialised' do
+    s = Rhci::Session.new(stdout: RT::FakeIO.new)
+    s.eval('1')
+    steps = lambda do |input|
+      before = s.steps
+      RT.ok s.eval(input).ok?, input
+      s.steps - before
+    end
+    from_list = steps.call('Data.Set.size (Data.Set.fromList [400, 399 .. 1 :: Int])') # lint:ok (the Haskell module)
+    fold = 'Data.Set.size (foldl (flip Data.Set.insert) (Data.Set.singleton (400 :: Int)) [399, 398 .. 1])' # lint:ok
+    inserts = steps.call(fold)
+    RT.ok from_list <= inserts, "fromList took #{from_list} steps, the inserts #{inserts}"
   end
 end

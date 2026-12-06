@@ -402,7 +402,12 @@ the instance's code. A dictionary-abstracted function called at known
 instances is **specialised** once per session (memoised by function and
 dictionaries, recursion included, at most 5000 per session), as GHC's
 SPECIALISE does. Machine steps fell 1.5–4x (`length (filter even (map
-(*3) [1..10^5]))`: 12.2M → 3.1M).
+(*3) [1..10^5]))`: 12.2M → 3.1M). A **local** function generalised over
+dictionaries (a `where` helper without a signature, as in containers'
+`fromList`) is specialised in place when every call passes the same known
+dictionaries: they are bound once around it and its calls drop them
+(`Simplify#local_dicts`). `Data.Set.fromList` and `Data.Map.fromList` on
+unsorted input take 18% fewer steps.
 
 ### Snapshot and staged loading
 The Prelude is **never compiled at startup** by the binary or the compact
