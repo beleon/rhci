@@ -27,6 +27,66 @@ module Rhci
     # in both mruby builds.
     TERM = MRUBY && Rhci.const_defined?(:Term) ? Rhci::Term : nil
 
+    # ---- the memory limit -----------------------------------------------------
+    # mruby builds: rhci-native's allocator counts mruby's heap and refuses
+    # a block past the limit (mrbgems/rhci-native/src/memory.c); it is in
+    # use in the rhci binary only. CRuby: the process's resident size,
+    # which Linux reports in /proc; elsewhere there is no limit.
+    MEMORY = MRUBY && Rhci.const_defined?(:Memory) ? Rhci::Memory : nil
+    STATUS = '/proc/self/status'
+
+    # Can a memory limit be enforced in this process?
+    def self.memory_limit_supported?
+      return !MEMORY.nil? && MEMORY.active? if MRUBY
+
+      File.exist?(STATUS)
+    end
+
+    # Puts the process's memory limit in place (bytes, nil: none). On
+    # mruby it is the allocator's, process-wide; CRuby checks it as the
+    # machine runs (memory_over?).
+    def self.memory_limit=(bytes)
+      MEMORY.limit = bytes if MEMORY
+    end
+
+    # CRuby: is the process's resident size over bytes? (mruby's allocator
+    # enforces its limit itself.)
+    def self.memory_over?(bytes)
+      return false if MRUBY || !File.exist?(STATUS)
+
+      line = File.read(STATUS).split("\n").find { |l| l.start_with?('VmRSS:') }
+      !line.nil? && line.split(' ')[1].to_i * 1024 > bytes
+    end
+
+    # After mruby refused a block at the limit: room to unwind and report,
+    # until the next evaluation re-arms the limit.
+    def self.memory_relax
+      return unless MEMORY
+
+      MEMORY.relax
+      @memory_relaxed = true
+    end
+
+    # Before the next evaluation: the failed one's data is collected at
+    # once (mruby would otherwise wait for its next cycle), then the limit
+    # applies again.
+    def self.memory_rearm
+      return unless @memory_relaxed
+
+      @memory_relaxed = false
+      GC.start
+      MEMORY.rearm
+    end
+
+    # The machine's RAM in bytes, or nil where it is unknown.
+    def self.physical_memory
+      return MEMORY&.physical if MRUBY
+      return nil unless File.exist?('/proc/meminfo')
+
+      line = File.read('/proc/meminfo').split("\n").find { |l| l.start_with?('MemTotal:') }
+      line && line.split(' ')[1].to_i * 1024
+    end
+
     # Raised by the CRuby SIGINT trap into a blocked stdin read.
     class Interrupted < StandardError; end
 

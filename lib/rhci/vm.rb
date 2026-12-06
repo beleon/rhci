@@ -396,7 +396,8 @@ module Rhci
       attr_writer :args
 
       # out: an IO-like object (write/flush). limits: Hash with optional
-      # :steps, :stack (frames), :deadline (monotonic seconds).
+      # :steps, :stack (frames), :deadline (monotonic seconds), :memory
+      # (bytes; process-wide, see Shim.memory_limit=).
       # input: stdin (gets/getc); err: stderr; args: what getArgs returns.
       # cwd: where relative file names resolve; files: false refuses
       # file access (an embedding host's choice).
@@ -420,6 +421,7 @@ module Rhci
         @steps = 0
         @limits = limits || {}
         @integer_bits = @limits[:integer_bits] || INTEGER_BITS
+        Shim.memory_limit = @limits[:memory] if @limits.key?(:memory)
         @interrupted = false
         @next_check = CHECK_EVERY
       end
@@ -430,6 +432,7 @@ module Rhci
 
       # Start a new top-level evaluation: the step limit counts from here.
       def begin_evaluation
+        Shim.memory_rearm
         @step_base = @steps
         @interrupted = false
         Shim.interrupt_pending? # a Ctrl-C from before this input is stale
@@ -516,6 +519,29 @@ module Rhci
         return run_native(expr, locals, env, base) if NATIVE && Machine.native
 
         run_ruby(expr, locals, env, base)
+      rescue NoMemoryError
+        # mruby's allocator refused a block at the memory limit (after a
+        # full collection): the frames above base are abandoned, as for
+        # any limit.
+        Shim.memory_relax
+        unwind(base, nil)
+        raise LimitExceeded, memory_message
+      end
+
+      # The error at the memory limit (the session reports it too).
+      def memory_message
+        max = @limits[:memory]
+        max ? "memory limit (#{Machine.format_bytes(max)}) exceeded" : 'out of memory'
+      end
+      public :memory_message
+
+      # 4294967296 as 4G, 536870912 as 512M; otherwise in bytes.
+      def self.format_bytes(n)
+        if n % (1 << 30) == 0 then "#{n >> 30}G"
+        elsif n % (1 << 20) == 0 then "#{n >> 20}M"
+        elsif n % (1 << 10) == 0 then "#{n >> 10}K"
+        else n.to_s
+        end
       end
 
       # Tests switch the C loop off to compare it with the Ruby one.
@@ -873,6 +899,9 @@ module Rhci
 
         deadline = @limits[:deadline]
         raise LimitExceeded, 'time limit exceeded' if deadline && Shim.now > deadline
+
+        max = @limits[:memory]
+        raise LimitExceeded, memory_message if max && Shim.memory_over?(max)
 
         @background&.call
       end

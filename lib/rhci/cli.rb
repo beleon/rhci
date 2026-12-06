@@ -21,6 +21,9 @@ module Rhci
              rhci -h | --help | --version
 
         -i   apply the result to standard input as a lazy String (like interact)
+        --max-memory SIZE   stop with an error past SIZE of memory (512M, 2G;
+             0 for no limit); default RHCI_MAX_MEMORY, else half the RAM, at
+             most 4G
 
       A script starts with `#!/usr/bin/env -S rhci -r`. With -r and -p, main
       reads standard input itself (getContents, getLine, interact). Strings
@@ -35,6 +38,8 @@ module Rhci
 
     class Options
       attr_reader :action, :mode, :expr, :args, :files, :interact, :source
+      # --max-memory in bytes (0: no limit), or nil when not given.
+      attr_accessor :memory
 
       def initialize(action, mode, expr, args, files, interact, source = nil)
         @action = action     # :repl, :run, :help, :version
@@ -50,37 +55,41 @@ module Rhci
     def self.parse(argv)
       files = []
       interact = false
+      memory = nil
       i = 0
       while i < argv.length
         arg = argv[i]
         case arg
         when '-h', '--help'
-          return Options.new(:help, nil, nil, [], [], false)
+          return with_memory(memory, Options.new(:help, nil, nil, [], [], false))
         when '--version'
-          return Options.new(:version, nil, nil, [], [], false)
+          return with_memory(memory, Options.new(:version, nil, nil, [], [], false))
         when '-i'
           interact = true
+        when '--max-memory'
+          memory = parse_size(argv[i + 1])
+          i += 1
         when '-c', '-x'
           expr = argv[i + 1]
           raise UsageError, "#{arg} requires an expression" if expr.nil?
 
           mode = arg == '-c' ? :pure : :io
           # Everything after EXPR is an argument, even if it looks like a flag.
-          return Options.new(:run, mode, expr, argv[(i + 2)..-1], files, interact)
+          return with_memory(memory, Options.new(:run, mode, expr, argv[(i + 2)..-1], files, interact))
         when '-r'
           file = argv[i + 1]
           raise UsageError, '-r requires a file' if file.nil?
           raise UsageError, '-i requires -c or -x' if interact
           raise UsageError, '-r takes one file (its imports are found from it)' unless files.empty?
 
-          return Options.new(:run, :io, 'main', argv[(i + 2)..-1], [file], false)
+          return with_memory(memory, Options.new(:run, :io, 'main', argv[(i + 2)..-1], [file], false))
         when '-p'
           program = argv[i + 1]
           raise UsageError, '-p requires a program' if program.nil?
           raise UsageError, '-i requires -c or -x' if interact
           raise UsageError, '-p takes no files (its imports are found from the current directory)' unless files.empty?
 
-          return Options.new(:run, :io, 'main', argv[(i + 2)..-1], [PROGRAM_LABEL], false, program)
+          return with_memory(memory, Options.new(:run, :io, 'main', argv[(i + 2)..-1], [PROGRAM_LABEL], false, program))
         else
           raise UsageError, "unknown option #{arg}" if arg.length > 1 && arg[0] == '-'
 
@@ -90,12 +99,64 @@ module Rhci
       end
       raise UsageError, '-i requires -c or -x' if interact
 
-      Options.new(:repl, nil, nil, [], files, false)
+      with_memory(memory, Options.new(:repl, nil, nil, [], files, false))
+    end
+
+    def self.with_memory(memory, opts)
+      opts.memory = memory
+      opts
+    end
+
+    # SIZE: digits with an optional K, M or G (powers of 1024); bytes.
+    def self.parse_size(text)
+      raise UsageError, '--max-memory requires a size (512M, 2G, 0 for no limit)' if text.nil? || text.empty?
+
+      unit = 1
+      digits = text
+      last = text[-1].upcase
+      if %w[K M G].include?(last)
+        unit = { 'K' => 1 << 10, 'M' => 1 << 20, 'G' => 1 << 30 }[last]
+        digits = text[0...-1]
+      end
+      ok = !digits.empty?
+      i = 0
+      while ok && i < digits.length
+        ok = digits[i] >= '0' && digits[i] <= '9'
+        i += 1
+      end
+      raise UsageError, "--max-memory: not a size: #{text}" unless ok
+
+      digits.to_i * unit
+    end
+
+    DEFAULT_MEMORY = 4 << 30
+
+    # The memory limit in bytes, or nil for none: --max-memory, else
+    # RHCI_MAX_MEMORY, else half the machine's RAM, at most 4G.
+    def self.memory_limit(opts)
+      bytes = opts.memory
+      if bytes.nil?
+        env = Shim.getenv('RHCI_MAX_MEMORY')
+        bytes = parse_size(env) if env && !env.empty?
+      end
+      if bytes.nil?
+        ram = Shim.physical_memory
+        bytes = ram && ram / 2 < DEFAULT_MEMORY ? ram / 2 : DEFAULT_MEMORY
+      end
+      bytes.zero? ? nil : bytes
+    end
+
+    # opts.memory is the resolved limit (main): nil for none.
+    def self.new_session(opts, stdin, stdout, stderr)
+      limits = {}
+      limits[:memory] = opts.memory if opts.memory && Shim.memory_limit_supported?
+      Session.new(stdout: stdout, stdin: stdin, stderr: stderr, limits: limits)
     end
 
     def self.main(argv, stdin: $stdin, stdout: $stdout, stderr: $stderr)
       begin
         opts = parse(argv)
+        opts.memory = memory_limit(opts)
       rescue UsageError => e
         Shim.write(stderr, "rhci: #{e.message}\n#{USAGE}")
         return EXIT_USAGE
@@ -116,7 +177,7 @@ module Rhci
     end
 
     def self.run(opts, stdin, stdout, stderr)
-      session = Session.new(stdout: stdout, stdin: stdin, stderr: stderr)
+      session = new_session(opts, stdin, stdout, stderr)
       unless opts.files.empty?
         loaded = session.load(opts.files, quiet: true, source: opts.source)
         unless loaded.ok?
@@ -137,7 +198,7 @@ module Rhci
     end
 
     def self.repl(opts, stdin, stdout, stderr)
-      session = Session.new(stdout: stdout, stdin: stdin, stderr: stderr)
+      session = new_session(opts, stdin, stdout, stderr)
       session.background_loading = true
       editor = line_editor(session, stdin, stdout)
       unless opts.files.empty?

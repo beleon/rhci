@@ -195,6 +195,14 @@ Strings print raw, other values print with `show`. The exit status is 0
 on success, 1 for a Haskell exception, 2 for a usage error, 3 for a
 parse, scope or type error, and 4 for something unsupported.
 
+rhci limits its own memory, so a runaway program stops with `memory limit
+(4G) exceeded` (exit status 1) instead of filling the machine's RAM:
+`--max-memory SIZE` (`512M`, `2G`, `0` for no limit), else the
+`RHCI_MAX_MEMORY` environment variable, else half the RAM, at most 4G. The
+binaries count the memory their interpreter holds; the Ruby version
+checks its resident size, on Linux only, and as CRuby rarely gives freed
+memory back, after hitting the limit a later large input may stop early.
+
 ### Commands
 
 | Command | Action |
@@ -227,8 +235,9 @@ session.eval('length [1 ..]').status # => :limit
 ```
 
 Sessions are isolated from each other and from the host. Limits cover
-evaluation steps, stack depth, wall-clock time and the size of Integers,
-and `files: false` turns off file IO.
+evaluation steps, stack depth, wall-clock time and the size of Integers
+(and, process-wide, memory: see `docs/ARCHITECTURE.md`), and
+`files: false` turns off file IO.
 
 ## What is covered
 

@@ -6,6 +6,17 @@
 #include <mruby/array.h>
 #include <mruby/string.h>
 
+/* Every allocation mruby makes, for rhci's memory limit (rhci-native's
+ * memory.c). Defined here, in the program itself, it takes the place of
+ * mruby's default (src/allocf.c), which the linker then leaves out. */
+void *rhci_memory_alloc(void *p, size_t size);
+
+void *
+mrb_basic_alloc_func(void *p, size_t size)
+{
+  return rhci_memory_alloc(p, size);
+}
+
 int
 main(int argc, char **argv)
 {

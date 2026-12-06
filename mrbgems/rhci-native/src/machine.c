@@ -675,7 +675,7 @@ machine_run_native(mrb_state *mrb, mrb_value self)
   open_stack(mrb, &ra.stack, mrb_iv_get(mrb, self, s_stack));
   /* The loop protects what it works on in the GC arena. An exception
    * leaves those entries behind, and they would keep whatever they point
-   * to alive (after a failed evaluation, the data it was building): the
+   * to alive (after the memory limit, the very data that filled it): the
    * arena goes back to where it was here, on either way out. */
   int ai = mrb_gc_arena_save(mrb);
   mrb_bool failed = FALSE;
@@ -751,6 +751,7 @@ machine_spine_skip(mrb_state *mrb, mrb_value self)
 }
 
 void rhci_term_init(mrb_state *mrb);
+void rhci_memory_init(mrb_state *mrb);
 void rhci_bigint_eq_init(mrb_state *mrb);
 void rhci_bigint_ops_init(mrb_state *mrb);
 void rhci_term_final(mrb_state *mrb);
@@ -761,6 +762,7 @@ void
 mrb_rhci_native_gem_init(mrb_state *mrb)
 {
   rhci_term_init(mrb);
+  rhci_memory_init(mrb);
   rhci_bigint_eq_init(mrb);
   rhci_bigint_ops_init(mrb);
   s_op = SYM("@op"); s_index = SYM("@index"); s_cell = SYM("@cell"); s_value = SYM("@value");

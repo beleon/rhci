@@ -556,7 +556,18 @@ optional keys:
   unsupported on a runtime without a clock);
 - `:integer_bits`, the largest Integer result allowed (default 2³⁰ bits,
   set by default because the step limit does not bound the memory of one
-  bignum operation: `4 ^ (2 ^ 127)` once grew a process to 85 GB).
+  bignum operation: `4 ^ (2 ^ 127)` once grew a process to 85 GB);
+- `:memory`, in bytes, a limit for the whole process, not one session.
+  In the rhci binaries (`mrbgems/rhci-native/src/memory.c`) mruby's every
+  allocation is counted, and a block past the limit is refused: mruby
+  collects and retries, then raises NoMemoryError, which the machine
+  reports as `memory limit (SIZE) exceeded`. A retry after the collection
+  that would leave less than a tenth of the limit free is refused too, so
+  a program whose live data fills the limit stops instead of crawling
+  from one full collection to the next. On CRuby the resident size is
+  checked with the other limits, where Linux reports it (`/proc`). The
+  CLI sets it from `--max-memory`, `RHCI_MAX_MEMORY` or half the RAM (at
+  most 4G); a library host sets it only if it wants it.
 
 Steps, stack and deadline are checked every 4096 machine steps, as is the
 interrupt flag. When a limit is hit the input is aborted with status
@@ -596,6 +607,7 @@ size, with no limits set the behaviour is GHCi's (`[1..]` prints forever).
   | `rhci -x EXPR [ARG…]` | **IO.** EXPR must have type `IO t` and is run. The ARGs are plain `String`s, visible only through `getArgs`, and the program parses them itself. |
   | `rhci FILE.hs… -c/-x …` | The files are loaded first (as `:load`, but without the "Ok, … loaded" line); a failure reports and exits with its code. |
   | `rhci -r FILE.hs [ARG…]` | **Script.** Loads FILE and runs its `main` with the ARGs on `getArgs`, like `runghc`. A `#!` first line is a comment, as in GHC, so `#!/usr/bin/env -S rhci -r` makes a file executable. |
+  | `rhci --max-memory SIZE …` | Before the mode. The memory limit (`512M`, `2G`, `0` for none); default `RHCI_MAX_MEMORY`, else half the RAM, at most 4G. Past it: `memory limit (SIZE) exceeded`, exit status 1, and the REPL goes on. |
   | `rhci -p PROGRAM [ARG…]` | **Program text.** As `-r`, with the module's source as PROGRAM instead of a file; errors are placed at `<program>:LINE:COL`, and its imports are found from the current directory. `main` reads stdin itself, so `-i` is refused here as with `-r`. |
   | `rhci -i …` | Combines with `-c`/`-x`: the result (after applying any ARGs) is applied to stdin as a lazy `String` (`String -> String`, or `String -> IO t` with `-x`), and output streams as it's produced. |
   - **`-c` arity and type rules.** EXPR must take exactly as many

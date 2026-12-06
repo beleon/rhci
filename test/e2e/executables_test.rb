@@ -78,6 +78,22 @@ EXECUTABLES.each do |label, cmd|
       end
     end
 
+    # The memory limit stops a program with a limit error (exit 1), and the
+    # REPL goes on after it. The mruby binary counts its heap; CRuby checks
+    # its resident size on Linux.
+    RT.test '--max-memory stops a program at the limit' do
+      big = 'let xs = [1..3000000::Int] in sum xs + length xs'
+      out, err, code = run_exe(cmd, ['--max-memory', '150M', '-c', big])
+      RT.eq ['', 1], [out, code]
+      RT.ok err.include?('memory limit (150M) exceeded'), err
+      out, = run_exe(cmd, ['--max-memory', '150M'], "#{big}\nsum [1..10::Int]\n")
+      RT.ok out.include?('55'), "the REPL goes on after the limit: #{out.inspect}"
+      RT.eq ["2\n", '', 0], run_exe(cmd, ['--max-memory', '150M', '-c', '1 + 1'])
+      _, err, code = run_exe(cmd, ['--max-memory', 'lots', '-c', '1'])
+      RT.eq 2, code
+      RT.ok err.include?('not a size'), err
+    end
+
     RT.test '--version' do
       RT.eq ["rhci #{Rhci::VERSION}\n", '', 0], run_exe(cmd, ['--version'])
     end

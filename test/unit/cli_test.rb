@@ -31,6 +31,22 @@ RT.suite 'CLI' do
     RT.raises(Rhci::CLI::UsageError) { Rhci::CLI.parse(['A.hs', '-p', 'main = pure ()']) }
   end
 
+  RT.test '--max-memory SIZE: K, M, G or bytes; 0 for no limit' do
+    RT.eq 512 << 20, Rhci::CLI.parse(['--max-memory', '512M', '-c', '1']).memory
+    RT.eq 2 << 30, Rhci::CLI.parse(['--max-memory', '2g', '-c', '1']).memory
+    RT.eq 1000, Rhci::CLI.parse(['--max-memory', '1000']).memory
+    RT.eq nil, Rhci::CLI.parse(['-c', '1']).memory
+    opts = Rhci::CLI.parse(['--max-memory', '0', '-c', '1'])
+    RT.eq nil, Rhci::CLI.memory_limit(opts), '0 is no limit'
+    opts = Rhci::CLI.parse(['--max-memory', '3G', '-c', '1'])
+    RT.eq 3 << 30, Rhci::CLI.memory_limit(opts)
+    %w[x 2T M -1 1.5G].each do |bad|
+      RT.raises(Rhci::CLI::UsageError) { Rhci::CLI.parse(['--max-memory', bad, '-c', '1']) }
+    end
+    RT.raises(Rhci::CLI::UsageError) { Rhci::CLI.parse(['--max-memory']) }
+    RT.eq ['--max-memory', '1'], Rhci::CLI.parse(['-c', 'e', '--max-memory', '1']).args, 'after -c it is an argument'
+  end
+
   RT.test 'usage errors' do
     RT.raises(Rhci::CLI::UsageError) { Rhci::CLI.parse(['-c']) }
     RT.raises(Rhci::CLI::UsageError) { Rhci::CLI.parse(['-q']) }

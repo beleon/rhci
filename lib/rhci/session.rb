@@ -185,6 +185,14 @@ module Rhci
       @machine.take_peeked
     end
 
+    # mruby's NoMemoryError at the memory limit outside the machine (while
+    # compiling an input): a limit, as the machine reports it.
+    def memory_limit_result
+      Shim.memory_relax
+      @machine.flush_output
+      Result.new(:limit, @machine.memory_message)
+    end
+
     # Evaluate one GHCi input (expression, declarations, `let`, command).
     def eval(input)
       @machine.begin_evaluation
@@ -208,6 +216,8 @@ module Rhci
     rescue VM::LimitExceeded => e
       @machine.flush_output
       Result.new(:limit, e.message)
+    rescue NoMemoryError
+      memory_limit_result
     end
 
     def eval_node(node, layer)
@@ -359,6 +369,8 @@ module Rhci
     rescue VM::LimitExceeded => e
       @machine.flush_output
       Result.new(:limit, e.message)
+    rescue NoMemoryError
+      memory_limit_result
     end
 
     # `rhci -x EXPR ARG...`: run an IO EXPR; ARGs are visible via getArgs.
@@ -376,6 +388,8 @@ module Rhci
     rescue VM::LimitExceeded => e
       @machine.flush_output
       Result.new(:limit, e.message)
+    rescue NoMemoryError
+      memory_limit_result
     end
 
     # EXPR applied to ARGs (each a Haskell expression) and, with -i, to
