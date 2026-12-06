@@ -311,7 +311,8 @@ it does in C. CRuby always runs the Ruby loop, which stays the reference.
 requires the two to give identical output, errors and step counts, and
 `rake torture` runs the mruby tests with forced collections inside the C
 loop to check its GC rooting (mruby does not scan C locals; the loop
-resets the GC arena each step and re-protects its registers).
+resets the GC arena each step and re-protects its registers, and restores
+it on leaving, so an exception leaves no stale roots behind).
 
 Two settings keep mruby's incremental collector working at rhci's scale.
 The frame stack's segments are written on almost every step, so they get

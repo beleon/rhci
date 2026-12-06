@@ -673,8 +673,15 @@ machine_run_native(mrb_state *mrb, mrb_value self)
   ra.self = self;
   ra.steps = mrb_integer(mrb_iv_get(mrb, self, s_steps));
   open_stack(mrb, &ra.stack, mrb_iv_get(mrb, self, s_stack));
+  /* The loop protects what it works on in the GC arena. An exception
+   * leaves those entries behind, and they would keep whatever they point
+   * to alive (after a failed evaluation, the data it was building): the
+   * arena goes back to where it was here, on either way out. */
+  int ai = mrb_gc_arena_save(mrb);
   mrb_bool failed = FALSE;
   mrb_value r = mrb_protect_error(mrb, run_body, &ra, &failed);
+  mrb_gc_arena_restore(mrb, ai);
+  mrb_gc_protect(mrb, r);
   if (failed) {
     mrb_iv_set(mrb, self, s_steps, mrb_int_value(mrb, ra.steps));
     sync_stack(mrb, &ra.stack);
