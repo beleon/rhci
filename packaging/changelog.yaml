@@ -2,6 +2,16 @@
 # Newest entry first; `rake packages` refuses to build when its semver
 # differs from Rhci::VERSION. Notes must be single-line: nfpm renders every
 # continuation line of a multi-line scalar as a bogus sub-bullet.
+- semver: 1.3.0
+  date: '2026-12-06T00:00:00Z'
+  packager: Leon Becker <13580066+beleon@users.noreply.github.com>
+  changes:
+  - note: 'A memory limit: rhci stops a program before it fills the machine, with "memory limit (SIZE) exceeded" and exit status 1; in the REPL the input is abandoned and the session goes on. Set it with --max-memory SIZE (0 for none) or RHCI_MAX_MEMORY; the default is half the RAM, at most 4G.'
+  - note: 'The binaries free memory while a program runs: in the C evaluation loop the garbage collector never finished marking, so nothing was freed until the program ended (a loop of 10^7 steps held 790 MB, now 11 MB, and runs 20% faster).'
+  - note: 'Garbage collection in the binaries grows linearly with the live data instead of quadratically: a list of 4 million Ints takes 7.6 s instead of 42.6 s.'
+  - note: 'After an exception, an abandoned evaluation''s data is released instead of being kept until the REPL session ends.'
+  - note: 'Local functions are specialised at known class dictionaries: Data.Set.fromList and Data.Map.fromList on unsorted input take 18% fewer steps.'
+
 - semver: 1.2.0
   date: '2026-12-04T00:00:00Z'
   packager: Leon Becker <13580066+beleon@users.noreply.github.com>
