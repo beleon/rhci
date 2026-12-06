@@ -34,4 +34,23 @@ RT.suite 'native machine' do
     RT.eq ruby_out, c_out
     ruby_res.each_with_index { |r, i| RT.eq r, c_res[i] }
   end
+
+  # The C loop's frame stack once defeated mruby's incremental collector
+  # (see stack_push in machine.c): the mark phase never ended, so a loop's
+  # garbage was never freed, about 80 bytes a step. Linux only (VmRSS).
+  RT.test 'the C loop lets the collector free a long loop\'s garbage' do
+    next unless Rhci::VM::Machine::NATIVE && File.exist?('/proc/self/status')
+
+    s = Rhci::Session.new(stdout: RT::FakeIO.new)
+    s.eval('1')
+    rss = lambda do
+      line = File.open('/proc/self/status') { |f| f.read }.split("\n").find { |l| l.start_with?('VmRSS:') }
+      line.split(' ')[1].to_i / 1024
+    end
+    before = rss.call
+    r = s.eval('let go :: Int -> Int; go n = if n == 0 then 0 else go (n - 1) in go 2000000')
+    RT.eq :ok, r.status
+    grew = rss.call - before
+    RT.ok grew < 60, "RSS grew by #{grew} MB over 2 million steps"
+  end
 end

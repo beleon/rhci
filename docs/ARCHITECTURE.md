@@ -313,6 +313,13 @@ requires the two to give identical output, errors and step counts, and
 loop to check its GC rooting (mruby does not scan C locals; the loop
 resets the GC arena each step and re-protects its registers).
 
+The frame stack's segments are written on almost every step, so they get
+mruby's barrier for frequently written arrays (`mrb_write_barrier` on the
+segment): the per-element barrier of `mrb_ary_push` grayed every pushed
+frame, the collector's gray stack overflowed for good, and the mark phase
+never ended, so nothing was ever freed (a 10⁷-step loop held 790 MB, a
+longer program all of the machine's RAM). `native_machine_test` checks that a long loop's memory stays flat.
+
 The same gem holds `bigint_eq.c` and `bigint_ops.c`, which replace
 mruby 4.0.0's Integer comparison and bitwise/additive operators for
 bignum operands (they give wrong results there), and `term.c`, the

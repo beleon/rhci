@@ -124,6 +124,15 @@ stack_push(mrb_state *mrb, struct fstack *st, mrb_value frame)
     st->top = mrb_ary_new_capa(mrb, SEGMENT);
     mrb_iv_set(mrb, st->obj, s_top, st->top);
   }
+  /* The segment is written on almost every step. mrb_ary_push's own
+   * barrier grays each new frame stored into a segment already marked, so
+   * during an incremental mark the gray stack overflowed for good and the
+   * mark phase never ended: nothing was swept, and memory grew with every
+   * step (a tail-recursive loop of 10^7 steps reached 790 MB, a longer
+   * program all of the machine's memory). mruby's barrier for frequently
+   * written arrays grays the segment itself instead, which the final mark
+   * rescans in one go. */
+  mrb_write_barrier(mrb, mrb_basic_ptr(st->top));
   mrb_ary_push(mrb, st->top, frame);
   st->len++;
 }
